@@ -13,6 +13,7 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,8 +25,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 
 /** L'écran est une page locale (assets/page.html). Cette activité lui prête le Bluetooth, le réseau et Santé Connect. */
 class MainActivity : ComponentActivity() {
@@ -33,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var rameur: Rameur
     private lateinit var sante: Sante
     private lateinit var miseAJour: MiseAJour
+    private lateinit var google: Google
     private val portee = MainScope()
 
     private val droitsBluetooth = if (Build.VERSION.SDK_INT >= 31)
@@ -41,6 +41,9 @@ class MainActivity : ComponentActivity() {
 
     private val demandeBluetooth = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.isNotEmpty() && r.values.all { it }) rameur.demarrer() else dire("bluetooth-refuse")
+    }
+    private val choixCompte = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        google.recevoir(it.data)
     }
     private val demandeSante = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         direSante()
@@ -51,6 +54,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         sante = Sante(this)
         miseAJour = MiseAJour(this)
+        google = Google(this) { choixCompte.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
         SuiteInstallation.auRetour = { dire("maj", JSONObject().put("message", it)) }
         rameur = Rameur(this) { nom, m ->
             dire(nom, m?.let {
@@ -126,24 +130,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    /** Le script Google répond par une redirection, que HttpURLConnection suit en GET comme attendu. */
-    private suspend fun poster(adresse: String, corps: String): String = withContext(Dispatchers.IO) {
-        require(adresse.startsWith("https://script.google.com/")) { "adresse inattendue" }
-        val c = URL(adresse).openConnection() as HttpURLConnection
-        try {
-            c.requestMethod = "POST"
-            c.connectTimeout = 15_000
-            c.readTimeout = 30_000
-            c.doOutput = true
-            c.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            c.outputStream.use { it.write(corps.toByteArray()) }
-            check(c.responseCode == 200) { "erreur ${c.responseCode}" }
-            c.inputStream.bufferedReader().readText()
-        } finally {
-            c.disconnect()
-        }
-    }
-
     inner class Pont {
         @JavascriptInterface
         fun connecter() = runOnUiThread {
@@ -188,6 +174,13 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun feuille(numero: String, adresse: String, corps: String) = repondre(numero) { poster(adresse, corps) }
+        fun relierGoogle(numero: String) = repondre(numero) {
+            google.jeton(true)
+            "{}"
+        }
+
+        @JavascriptInterface
+        fun google(numero: String, methode: String, adresse: String, corps: String) =
+            repondre(numero) { google.appeler(methode, adresse, corps) }
     }
 }

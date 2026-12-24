@@ -36,22 +36,16 @@ Sous Android 13 ou plus ancien, installe d'abord Santé Connect depuis le Play S
 
 ### Google Sheet
 
-À faire une fois, plus simple sur un ordinateur, avec le compte Google que l'IA utilisera.
-
-1. Crée un Google Sheet, puis **Extensions > Apps Script**. Colle [`google-sheet/Code.gs`](google-sheet/Code.gs) et enregistre.
-2. Exécute la fonction **installer** et accepte les autorisations. Les onglets se créent tout seuls.
-3. **Déployer > Nouveau déploiement > Application Web**, exécuter en tant que **Moi**, accès **Tout le monde**. Copie l'adresse.
-4. Recharge le Sheet, menu **Rameur > Code de liaison**, colle l'adresse.
-5. Colle le code obtenu dans les **Réglages** de l'appli.
-
-Le code de liaison donne accès aux séances : ne le partage pas.
+Dans l'appli, en bas : **Relier à Google**, puis choisis le compte que l'IA utilisera. L'appli crée une feuille « Rameur »
+dans le Google Drive de ce compte. Elle n'a accès qu'à cette feuille, pas au reste du Drive. Après une réinstallation, le même
+bouton retrouve la feuille existante.
 
 | Onglet | Écrit par | Contenu |
 |---|---|---|
 | Programme | l'IA | une ligne par séance, avec sa structure en JSON |
 | Séances | l'appli | une ligne par séance faite |
 | Phases | l'appli | le détail, une ligne par phase |
-| Mode d'emploi | le script | les consignes pour l'IA |
+| Mode d'emploi | l'appli | les consignes pour l'IA |
 
 ### L'IA qui prépare les séances
 
@@ -97,6 +91,14 @@ et des mises à jour. GitHub Actions teste et compile l'APK à chaque envoi :
 
 Android n'installe une mise à jour que si la signature est la même. Elle vient des secrets `SIGNATURE_BASE64` et
 `SIGNATURE_MOT_DE_PASSE` du dépôt. Si tu reprends le projet, utilise ta propre clé et change `DEPOT` et `ADRESSE_APK` dans `MiseAJour.kt`.
+
+La connexion à Google demande de déclarer l'appli une fois dans la [console Google Cloud](https://console.cloud.google.com), gratuitement :
+
+1. Crée un projet, puis active **Google Sheets API** et **Google Drive API**.
+2. Configure l'écran d'autorisation (audience **Externe**) et publie l'application.
+3. Crée un client OAuth de type **Android** avec le nom du package et l'empreinte SHA-1 de ta clé de signature.
+
+Il n'y a aucune clé à copier dans le code : Google reconnaît l'appli à son package et à sa signature.
 
 ## Évolutions envisagées
 

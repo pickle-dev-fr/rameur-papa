@@ -2,7 +2,7 @@ name: APK
 on:
   push:
     branches: [main, appli]
-    paths-ignore: ["**.md", "google-sheet/**"]
+    paths-ignore: ["**.md", "docs/**"]
   workflow_dispatch:
 permissions:
   contents: write
