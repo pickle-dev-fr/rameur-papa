@@ -189,7 +189,7 @@ function resumer(s) {
       cible: p.cadence_max && pts.length ? Math.round(100 * dans / pts.length) : null,
       coups: pts.length ? pts.at(-1)[1] - avant : 0 };
   });
-  return { id: s.id, titre: s.titre, debut: s.debut, fin: s.fin, ...total, cible: visees ? Math.round(100 * bonnes / visees) : null, phases };
+  return { id: s.id, titre: s.titre, ligne: s.ligne ?? null, debut: s.debut, fin: s.fin, ...total, cible: visees ? Math.round(100 * bonnes / visees) : null, phases };
 }
 async function envoyer(s) {
   const r = resumer(s), erreurs = [];
@@ -234,8 +234,8 @@ async function chercher() {
   $("etat").textContent = "Je lis la séance dans le Google Sheet…";
   try {
     const p = await feuille("programme");
-    if (p.phases.length) choisir(p);
-    $("etat").textContent = !p.phases.length ? "L'onglet Programme est vide : demande une séance à Muse."
+    choisir(p.phases.length ? p : LIBRE);
+    $("etat").textContent = p.message ? p.message : !p.phases.length ? "Aucune séance à faire dans Programme : demande-en une à Muse."
       : p.ignorees.length ? `Attention : ${p.ignorees.length > 1 ? "lignes illisibles" : "ligne illisible"} dans Programme (${p.ignorees.join(", ")}).`
       : "Séance préparée par Muse. Rame un peu pour réveiller la console.";
     return true;
@@ -353,7 +353,7 @@ function demarrer() {
   Natif.connecter();
 }
 async function lancer() {
-  s = { id: crypto.randomUUID(), debut: new Date().toISOString(), fin: null, titre: choisie.titre, phases: structuredClone(choisie.phases),
+  s = { id: crypto.randomUUID(), debut: new Date().toISOString(), fin: null, titre: choisie.titre, ligne: choisie.ligne ?? null, phases: structuredClone(choisie.phases),
     points: [], dansFeuille: false, dansSante: false, t: { coups: 0, metres: 0, kcal: 0, cadence: 0 }, lancee: false, coupee: false };
   arret = pause = false; phase = debutPhase = ecoule = prochainBip = 0; dernierSon = -1; precedent = null; recentes = [];
   Natif.ecranAllume(true);

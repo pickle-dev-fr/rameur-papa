@@ -5,25 +5,39 @@
  * 3. Déployer > Nouveau déploiement > Application Web, exécuter en tant que « Moi », accès « Tout le monde ».
  * 4. Recharge le Sheet : menu Rameur > Code de liaison, et colle l'adresse du déploiement.
  */
-const PROGRAMME = ['Séance', 'Phase', 'Durée (s)', 'Cadence min', 'Cadence max', 'Consigne'];
+const PROGRAMME = ['Date prévue', 'Séance', 'Objectif', 'Structure', 'Statut', 'Id séance'];
 const SEANCES = ['Id', 'Date', 'Séance', 'Durée (s)', 'Coups', 'Distance (m)', 'Calories (kcal)',
   'Cadence moyenne', 'Temps dans la cible (%)'];
 const PHASES = ['Id séance', 'N°', 'Phase', 'Durée (s)', 'Cadence min', 'Cadence max', 'Cadence moyenne',
   'Temps dans la cible (%)', 'Coups'];
+const EXEMPLE = [
+  { nom: 'Échauffement', duree: '3:00', cadence: [18, 20], consigne: 'Facile, respiration calme.' },
+  { repeter: 4, blocs: [
+    { nom: 'Sprint', duree: '0:30', cadence: [28, 30], consigne: 'À fond, dos droit.' },
+    { nom: 'Repos', duree: '1:00' }] },
+  { nom: 'Bloc central', duree: '7:00', cadence: [20, 22], consigne: 'Pousse avec les jambes.' },
+  { nom: 'Retour au calme', duree: '2:00', cadence: [16, 18], consigne: 'Relâche les épaules.' }
+];
 const AIDE = [
   ['Mode d\'emploi pour Muse'],
-  ['Pour préparer une séance : remplace toutes les lignes de l\'onglet Programme, sous les titres. Une ligne par phase, dans l\'ordre.'],
-  ['Colonne Séance : le nom de la séance, identique sur chaque ligne.'],
-  ['Colonne Phase : par exemple Échauffement, Bloc central, Sprint, Repos, Retour au calme. Pour des sprints répétés, écris une ligne par sprint et une ligne par repos.'],
-  ['Colonne Durée (s) : en secondes, nombre entier. 3 minutes = 180.'],
-  ['Colonnes Cadence min et Cadence max : en coups par minute. Laisse les deux vides pour un repos.'],
-  ['Colonne Consigne : une phrase courte, affichée pendant la phase.'],
-  ['Après la séance, l\'appli ajoute une ligne dans Séances et une ligne par phase dans Phases. L\'Id relie les deux.'],
-  ['Ne modifie jamais les onglets Séances et Phases : lis-les seulement.']
+  ['Une séance = une seule ligne dans l\'onglet Programme. Ajoute toujours tes lignes à la fin, sans toucher aux anciennes : elles servent d\'historique.'],
+  ['L\'appli prend la première ligne dont le Statut n\'est ni « faite » ni « annulée ». Tu peux donc préparer plusieurs séances d\'avance, dans l\'ordre.'],
+  ['Colonne Date prévue : facultative. Colonne Séance : un nom court. Colonne Objectif : le but de la séance, en une phrase.'],
+  ['Colonne Statut : laisse-la vide. Écris « annulée » pour qu\'une séance soit sautée. L\'appli écrit « faite », ou « illisible » avec la raison si la Structure est mal écrite : corrige alors la Structure et vide le Statut.'],
+  ['Colonne Id séance : laisse-la vide. L\'appli la remplit pour relier la ligne aux onglets Séances et Phases.'],
+  ['Colonne Structure : une liste JSON de blocs, dans l\'ordre, écrite dans une seule cellule.'],
+  ['Bloc simple : nom, duree ("3:00" ou un nombre de secondes, de 5 s à 2 h), cadence ([18, 20] ou 20, en coups par minute, 60 au maximum), consigne (phrase courte affichée pendant le bloc). Sans cadence, le bloc est un repos.'],
+  ['Bloc répété : { "repeter": 6, "blocs": [ ... ] }. Il peut contenir d\'autres blocs répétés. 200 phases au maximum une fois tout déplié.'],
+  ['Exemple de Structure :'],
+  [JSON.stringify(EXEMPLE)],
+  ['Après la séance, l\'appli ajoute une ligne dans Séances et une ligne par phase dans Phases. Ne modifie jamais ces deux onglets : lis-les seulement.']
 ];
 
 function installer() {
   const f = SpreadsheetApp.getActive();
+  // Première version du script : une ligne par phase. Cet onglet ne contenait que l'exemple ou une séance à refaire.
+  const ancien = f.getSheetByName('Programme');
+  if (ancien && ancien.getLastRow() > 0 && ancien.getRange(1, 1, 1, 1).getValues()[0][0] === 'Séance') ancien.setName('Programme (ancien)');
   onglet_(f, 'Programme', PROGRAMME);
   onglet_(f, 'Séances', SEANCES);
   onglet_(f, 'Phases', PHASES);
@@ -32,11 +46,7 @@ function installer() {
   aide.getRange(1, 1, AIDE.length, 1).setValues(AIDE);
   const programme = f.getSheetByName('Programme');
   if (programme.getLastRow() < 2) {
-    programme.getRange(2, 1, 3, PROGRAMME.length).setValues([
-      ['Première séance', 'Échauffement', 180, 18, 20, 'Facile, respiration calme.'],
-      ['Première séance', 'Bloc central', 780, 20, 22, 'Pousse avec les jambes.'],
-      ['Première séance', 'Retour au calme', 120, 16, 18, 'Relâche les épaules.']
-    ]);
+    programme.getRange(2, 1, 1, PROGRAMME.length).setValues([['', 'Première séance', 'Prendre la machine en main', JSON.stringify(EXEMPLE), '', '']]);
   }
   const p = PropertiesService.getScriptProperties();
   if (!p.getProperty('cle')) p.setProperty('cle', Utilities.getUuid().replace(/-/g, ''));
@@ -80,25 +90,71 @@ function doPost(e) {
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
 }
 
+/** Renvoie la prochaine séance à faire, dépliée en une simple suite de phases. */
 function lireProgramme_() {
   const o = SpreadsheetApp.getActive().getSheetByName('Programme');
   const lignes = o.getLastRow() < 2 ? [] : o.getRange(2, 1, o.getLastRow() - 1, PROGRAMME.length).getValues();
-  const phases = [], ignorees = [];
-  let titre = '';
-  lignes.forEach(function (l, i) {
-    if (l.every(function (x) { return x === ''; })) return;
-    const duree = Math.round(Number(l[2]));
-    let min = l[3] === '' ? 0 : Math.round(Number(l[3]));
-    let max = l[4] === '' ? 0 : Math.round(Number(l[4]));
-    if (!min) min = max;
-    if (!max) max = min;
-    if (min > max) { const x = min; min = max; max = x; }
-    // Une ligne illisible est signalée à l'appli plutôt que devinée.
-    if (!(duree >= 5 && duree <= 7200) || isNaN(min) || isNaN(max) || min < 0 || max > 60) { ignorees.push(i + 2); return; }
-    titre = titre || String(l[0]);
-    phases.push({ nom: String(l[1]) || 'Phase ' + (phases.length + 1), duree_s: duree, cadence_min: min, cadence_max: max, consigne: String(l[5]) });
-  });
-  return { titre: titre || 'Séance de Muse', phases: phases, ignorees: ignorees };
+  for (let i = 0; i < lignes.length; i++) {
+    const l = lignes[i], statut = String(l[4]).trim().toLowerCase();
+    if (String(l[3]).trim() === '' || /^(faite?|annul)/.test(statut)) continue;
+    const titre = String(l[1]) || 'Séance de Muse';
+    try {
+      const phases = deplier_(JSON.parse(String(l[3])));
+      if (statut) o.getRange(i + 2, 5, 1, 1).setValues([['']]);
+      return { titre: titre, phases: phases, ligne: i + 2, ignorees: [] };
+    } catch (err) {
+      const raison = String(err && err.message || err);
+      o.getRange(i + 2, 5, 1, 1).setValues([['illisible : ' + raison]]);
+      return { titre: titre, phases: [], ignorees: [], message: '« ' + titre + ' » est mal écrite (' + raison + '). Demande à Muse de la corriger.' };
+    }
+  }
+  return { titre: '', phases: [], ignorees: [] };
+}
+
+function deplier_(blocs) {
+  const phases = [];
+  (function ajouter(liste, niveau) {
+    if (!Array.isArray(liste) || !liste.length) throw new Error('il faut une liste de blocs');
+    if (niveau > 5) throw new Error('trop de répétitions imbriquées');
+    liste.forEach(function (b) {
+      if (b === null || typeof b !== 'object') throw new Error('un bloc n\'est pas un objet');
+      if ('blocs' in b) {
+        const n = Number(b.repeter === undefined ? 1 : b.repeter);
+        if (!(n >= 1 && n <= 100 && n % 1 === 0)) throw new Error('repeter doit être un entier de 1 à 100');
+        for (let k = 0; k < n; k++) ajouter(b.blocs, niveau + 1);
+        return;
+      }
+      const nom = String(b.nom || 'Phase ' + (phases.length + 1)), c = cadence_(b.cadence, nom);
+      phases.push({ nom: nom, duree_s: duree_(b.duree, nom), cadence_min: c[0], cadence_max: c[1], consigne: String(b.consigne || '') });
+      if (phases.length > 200) throw new Error('plus de 200 phases');
+    });
+  })(blocs, 0);
+  return phases;
+}
+
+function duree_(d, nom) {
+  const m = /^(\d+):([0-5]\d)$/.exec(String(d).trim());
+  const s = m ? Number(m[1]) * 60 + Number(m[2]) : Math.round(Number(d === '' || d === null ? NaN : d));
+  if (!(s >= 5 && s <= 7200)) throw new Error('durée incorrecte pour ' + nom);
+  return s;
+}
+
+function cadence_(c, nom) {
+  if (c === undefined || c === null || c === '' || c === 0) return [0, 0];
+  const v = (Array.isArray(c) ? c : String(c).split(/\s*[-–]\s*/)).map(Number);
+  if (v.length < 1 || v.length > 2 || v.some(function (x) { return !(x >= 5 && x <= 60); })) throw new Error('cadence incorrecte pour ' + nom);
+  return [Math.round(Math.min.apply(null, v)), Math.round(Math.max.apply(null, v))];
+}
+
+/** Marque « faite » la ligne de Programme qui correspond à la séance ramée. */
+function cocher_(f, s) {
+  const o = f.getSheetByName('Programme');
+  if (o.getLastRow() < 2) return;
+  const lignes = o.getRange(2, 1, o.getLastRow() - 1, PROGRAMME.length).getValues();
+  const ouverte = function (l) { return l && String(l[1] || 'Séance de Muse') === s.titre && !/^(faite?|annul)/i.test(String(l[4]).trim()); };
+  let i = Number(s.ligne) - 2;
+  if (!ouverte(lignes[i])) i = s.ligne === undefined ? lignes.findIndex(ouverte) : -1;
+  if (i >= 0) o.getRange(i + 2, 5, 1, 2).setValues([['faite', s.id]]);
 }
 
 function ajouterSeance_(s) {
@@ -117,6 +173,7 @@ function ajouterSeance_(s) {
         return [s.id, i + 1, texte_(x.nom), x.duree, x.cadence_min || '', x.cadence_max || '', vide_(x.moyenne), vide_(x.cible), x.coups];
       }));
     }
+    cocher_(f, s);
     return { ok: true };
   } finally {
     verrou.releaseLock();
