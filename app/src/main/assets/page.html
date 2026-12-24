@@ -169,7 +169,7 @@ let nouvelle = null;
 async function chercherMaj() {
   try {
     const m = JSON.parse(await appeler("chercherMaj"));
-    if (!m.adresse) return;
+    if (!m.adresse) { $("version").textContent = `Version ${Natif.version()}, à jour`; return; }
     nouvelle = m;
     $("titreMaj").textContent = `Nouvelle version ${m.version} disponible`;
     $("maj").hidden = false;
