@@ -290,11 +290,13 @@ function rameur(nom, d) {
 
 /* ---------- Bips ---------- */
 let audio = null, bips = lire("bips", true), prochainBip = 0;
-function bip(hauteur, duree = 0.07, retard = 0) {
+/** Son carré et aigu : un petit haut-parleur rend mal les graves, et le rameur fait du bruit. */
+function bip(hauteur, duree = 0.13, retard = 0) {
   if (!audio || !bips) return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + retard;
-  o.frequency.value = hauteur;
-  g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
+  o.type = "square"; o.frequency.value = hauteur;
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.95, t + 0.004);
+  g.gain.setValueAtTime(0.95, t + duree - 0.02); g.gain.linearRampToValueAtTime(0, t + duree);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + duree);
 }
 const afficherSon = () => $("son").textContent = "Bips : " + (bips ? "oui" : "non");
@@ -321,7 +323,7 @@ function avancer(dt) {
   const p = phaseEnCours();
   if (p) {
     const reste = Math.ceil(p.duree_s - (ecoule - debutPhase));
-    if (reste <= 3 && reste > 0 && reste !== dernierSon) { dernierSon = reste; bip(660, 0.12); }
+    if (reste <= 3 && reste > 0 && reste !== dernierSon) { dernierSon = reste; bip(2000, 0.18); }
     if (reste <= 0) changerPhase(debutPhase + p.duree_s);
   }
   const t = Math.floor(ecoule);
@@ -333,7 +335,7 @@ function avancer(dt) {
 function changerPhase(quand) {
   if (phase >= s.phases.length) return;
   phase++; debutPhase = quand; dernierSon = -1;
-  bip(990, 0.2); bip(1320, 0.35, 0.22);
+  bip(2400, 0.2); bip(3200, 0.4, 0.22);
   if (phase >= s.phases.length) arret = true;
 }
 function dessiner() {
@@ -368,7 +370,7 @@ function metronome() {
   const p = phaseEnCours(), t = performance.now();
   if (!s.lancee || pause || !p?.cadence_max) { prochainBip = 0; return; }
   if (t >= prochainBip) {
-    bip(440);
+    bip(1600);
     const intervalle = 60000 / ((p.cadence_min + p.cadence_max) / 2);
     prochainBip = prochainBip && t - prochainBip < intervalle ? prochainBip + intervalle : t + intervalle;
   }
@@ -430,7 +432,7 @@ $("essai").onclick = () => choisir(ESSAI);
 $("pause").onclick = () => { pause = !pause; };
 $("suivante").onclick = () => { if (s.lancee) changerPhase(ecoule); };
 $("fin").onclick = () => { arret = true; };
-$("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); };
+$("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); bip(1600); };
 $("retour").onclick = () => { montrer("accueil"); chercher(); };
 $("installer").onclick = installerMaj;
 $("autoriser").onclick = () => Natif.autoriserSante();

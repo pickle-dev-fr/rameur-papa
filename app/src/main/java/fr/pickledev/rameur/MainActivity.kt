@@ -3,6 +3,7 @@ package fr.pickledev.rameur
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        volumeControlStream = AudioManager.STREAM_MUSIC // les boutons du téléphone règlent les bips, pas la sonnerie
         sante = Sante(this)
         miseAJour = MiseAJour(this)
         SuiteInstallation.auRetour = { dire("maj", JSONObject().put("message", it)) }
