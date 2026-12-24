@@ -19,20 +19,30 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
-      # Garde la même clé de test d'une compilation à l'autre, tant que les secrets ne sont pas définis.
+      # Sans secrets, une clé de test est créée une fois puis gardée dans le cache.
       - uses: actions/cache@v4
-        with: { path: ~/.android/debug.keystore, key: signature-test-v1 }
+        with: { path: signature-test, key: signature-test-v2 }
       - name: Signature
         env:
           SIGNATURE_BASE64: ${{ secrets.SIGNATURE_BASE64 }}
+          MOT_DE_PASSE: ${{ secrets.SIGNATURE_MOT_DE_PASSE }}
         run: |
           if [ -n "$SIGNATURE_BASE64" ]; then
-            echo "$SIGNATURE_BASE64" | base64 -d > "$RUNNER_TEMP/rameur.jks"
-            echo "SIGNATURE_FICHIER=$RUNNER_TEMP/rameur.jks" >> "$GITHUB_ENV"
+            F="$RUNNER_TEMP/rameur.jks"
+            echo "$SIGNATURE_BASE64" | base64 -d > "$F"
+          else
+            F="$PWD/signature-test/rameur.jks"
+            MOT_DE_PASSE=rameur-test
+            if [ ! -f "$F" ]; then
+              mkdir -p signature-test
+              keytool -genkeypair -keystore "$F" -alias rameur -storepass "$MOT_DE_PASSE" -keypass "$MOT_DE_PASSE" \
+                -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Rameur test"
+            fi
           fi
+          echo "SIGNATURE_FICHIER=$F" >> "$GITHUB_ENV"
+          echo "SIGNATURE_MOT_DE_PASSE=$MOT_DE_PASSE" >> "$GITHUB_ENV"
+          keytool -list -keystore "$F" -storepass "$MOT_DE_PASSE" | grep -i sha
       - name: Tests et compilation
-        env:
-          SIGNATURE_MOT_DE_PASSE: ${{ secrets.SIGNATURE_MOT_DE_PASSE }}
         run: gradle --no-daemon testReleaseUnitTest assembleRelease
       - name: Publication
         env:
