@@ -197,7 +197,7 @@ const EXEMPLE = [
 const AIDE = [
   "Mode d'emploi pour l'IA",
   "Une séance = une seule ligne dans l'onglet Programme. Ajoute toujours tes lignes à la fin, sans toucher aux anciennes : elles servent d'historique.",
-  "L'appli prend la première ligne dont le Statut n'est ni « faite » ni « annulée ». Tu peux donc préparer plusieurs séances d'avance, dans l'ordre.",
+  "L'appli prend toujours la dernière ligne remplie, sauf si son Statut est « faite » ou « annulée ». Prépare donc une seule séance à la fois, juste avant l'entraînement.",
   "Colonne Date prévue : facultative. Colonne Séance : un nom court. Colonne Objectif : le but de la séance, en une phrase.",
   "Colonne Statut : laisse-la vide. Écris « annulée » pour qu'une séance soit sautée. L'appli écrit « faite », ou « illisible » avec la raison si la Structure est mal écrite : corrige alors la Structure et vide le Statut.",
   "Colonne Id séance : laisse-la vide. L'appli la remplit pour relier la ligne aux onglets Séances et Phases.",
@@ -248,20 +248,20 @@ const FERMEE = /^(faite?|annul)/i;
 async function lireProgramme() {
   if (!lire("fichier", "")) throw new Error("sans-lien");
   const lignes = (await google("GET", plage("Programme!A2:F") + "?valueRenderOption=UNFORMATTED_VALUE")).values || [];
-  for (const [i, l] of lignes.entries()) {
-    const structure = String(l[3] ?? "").trim(), statut = String(l[4] ?? "").trim(), titre = String(l[1] || "Séance de l'IA");
-    if (!structure || FERMEE.test(statut)) continue;
-    const noter = texte => google("PUT", plage(`Programme!E${i + 2}`) + "?valueInputOption=RAW", { values: [[texte]] }).catch(() => {});
-    try {
-      const phases = deplier(JSON.parse(structure));
-      if (statut) await noter("");
-      return { titre, phases, ligne: i + 2 };
-    } catch (e) {
-      await noter("illisible : " + e.message);
-      return { titre, phases: [], message: `« ${titre} » est mal écrite (${e.message}). Demande à Muse de la corriger.` };
-    }
+  // Seule la dernière séance écrite compte : une ancienne séance jamais faite ne ressort pas.
+  const i = lignes.findLastIndex(l => String(l[3] ?? "").trim());
+  const l = lignes[i], statut = String(l?.[4] ?? "").trim();
+  if (!l || FERMEE.test(statut)) return { titre: "", phases: [] };
+  const titre = String(l[1] || "Séance de l'IA");
+  const noter = texte => google("PUT", plage(`Programme!E${i + 2}`) + "?valueInputOption=RAW", { values: [[texte]] }).catch(() => {});
+  try {
+    const phases = deplier(JSON.parse(l[3]));
+    if (statut) await noter("");
+    return { titre, phases, ligne: i + 2 };
+  } catch (e) {
+    await noter("illisible : " + e.message);
+    return { titre, phases: [], message: `« ${titre} » est mal écrite (${e.message}). Demande à Muse de la corriger.` };
   }
-  return { titre: "", phases: [] };
 }
 function deplier(blocs) {
   const phases = [];
