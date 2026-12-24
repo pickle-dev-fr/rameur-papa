@@ -10,7 +10,9 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private const val DEPOT = "pickle-dev-fr/rameur-papa"
+/** Identifiant permanent du dépôt GitHub : il reste valable si le dépôt change de nom. */
+private const val DEPOT = 1510045593L
+private val ADRESSE_APK = Regex("""^https://github\.com/pickle-dev-fr/[\w.-]+/releases/download/v1\.\d+/rameur\.apk$""")
 
 /**
  * Mises à jour depuis les versions publiées sur GitHub (dépôt public, sans identifiant).
@@ -22,7 +24,7 @@ class MiseAJour(private val contexte: Context) {
 
     /** Renvoie {version, adresse} si une version plus récente est publiée, sinon {}. */
     fun chercher(): JSONObject {
-        val c = URL("https://api.github.com/repos/$DEPOT/releases/latest").openConnection() as HttpURLConnection
+        val c = URL("https://api.github.com/repositories/$DEPOT/releases/latest").openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 10_000
             c.readTimeout = 10_000
@@ -41,7 +43,7 @@ class MiseAJour(private val contexte: Context) {
 
     /** Télécharge l'APK dans une session d'installation, puis Android demande confirmation. */
     fun installer(adresse: String) {
-        require(adresse.startsWith("https://github.com/$DEPOT/releases/download/")) { "adresse inattendue" }
+        require(adresseValable(adresse)) { "adresse inattendue" }
         val installeur = contexte.packageManager.packageInstaller
         installeur.mySessions.forEach { runCatching { installeur.abandonSession(it.sessionId) } }
         val reglages = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
@@ -76,6 +78,7 @@ class MiseAJour(private val contexte: Context) {
     }
 
     companion object {
+        fun adresseValable(adresse: String) = ADRESSE_APK.matches(adresse)
         fun numero(etiquette: String): Int? = Regex("""^v1\.(\d+)$""").find(etiquette)?.groupValues?.get(1)?.toIntOrNull()
     }
 }
