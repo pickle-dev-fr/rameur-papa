@@ -58,6 +58,10 @@ label{display:block;font-weight:700;margin-bottom:6px}
 #historique li span:nth-child(2){flex:1}
 #historique button{min-height:48px;padding:0 14px;font-size:16px}
 button.danger{background:#b3261e;border-color:#b3261e;color:#fff}
+#onglets{position:fixed;left:0;right:0;bottom:0;display:flex;gap:10px;padding:10px max(16px,env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));background:var(--ciel);border-top:1px solid var(--trait)}
+#onglets button{flex:1;max-width:434px;margin:0 auto}
+#onglets button[aria-current]{background:var(--encre);border-color:var(--encre);color:#fff}
+#accueil,#reglages{padding-bottom:84px}
 </style>
 </head>
 <body>
@@ -83,7 +87,10 @@ button.danger{background:#b3261e;border-color:#b3261e;color:#fff}
   </div>
   <h2>Séances faites</h2>
   <div class="carte"><ul id="historique"></ul><p class="info" id="etatHistorique" role="status"></p></div>
-  <h2>Réglages</h2>
+</section>
+
+<section id="reglages" hidden>
+  <h1>Réglages</h1>
   <div class="carte">
     <label for="code">Code de liaison du Google Sheet</label>
     <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/…#…">
@@ -130,6 +137,10 @@ button.danger{background:#b3261e;border-color:#b3261e;color:#fff}
   <div class="rang"><button class="fort" id="retour">Retour à l'accueil</button></div>
 </section>
 </main>
+<nav id="onglets" aria-label="Onglets">
+  <button id="ongletAccueil" aria-current="page">Séance</button>
+  <button id="ongletReglages">Réglages</button>
+</nav>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
@@ -253,7 +264,12 @@ function choisir(p) {
     ? p.phases.map(x => ligne(x.nom, `${chrono(x.duree_s)} · ${x.cadence_max ? fourchette(x) + " coups/min" : "repos"}`))
     : [ligne("Tu rames comme tu veux, tout est enregistré.", "")]));
 }
-function montrer(id) { for (const s of ["accueil", "seance", "bilan"]) $(s).hidden = s !== id; scrollTo(0, 0); }
+function montrer(id) {
+  for (const s of ["accueil", "reglages", "seance", "bilan"]) $(s).hidden = s !== id;
+  $("onglets").hidden = id === "seance" || id === "bilan";
+  for (const [b, s] of [["ongletAccueil", "accueil"], ["ongletReglages", "reglages"]]) $(b).ariaCurrent = s === id ? "page" : null;
+  scrollTo(0, 0);
+}
 function lister() {
   $("historique").replaceChildren(...(seances.length ? [...seances].reverse().slice(0, 15).map(s => {
     const p = s.points.at(-1) || [0, 0, 0];
@@ -309,7 +325,7 @@ async function chercher() {
       : "Séance préparée par Muse. Rame un peu pour réveiller la console.";
     return true;
   } catch (e) {
-    $("etat").textContent = e.message === "sans-lien" ? "Pas encore relié au Google Sheet : voir Réglages, en bas."
+    $("etat").textContent = e.message === "sans-lien" ? "Pas encore relié au Google Sheet : voir l'onglet Réglages."
       : e.message === "cle-refusee" ? "Le Google Sheet refuse le code de liaison : recopie-le dans Réglages."
       : e.message === "reponse-illisible" ? "Le Google Sheet ne répond pas comme prévu : vérifie l'accès « Tout le monde » du déploiement."
       : "Google Sheet injoignable. Tu peux ramer quand même, la séance partira plus tard.";
@@ -482,9 +498,12 @@ async function conclure() {
 function retourArriere() {
   if (!$("seance").hidden) return true; // une séance ne se quitte que par « Terminer »
   if (!$("bilan").hidden) { $("retour").click(); return true; }
+  if (!$("reglages").hidden) { montrer("accueil"); return true; }
   return false;
 }
 
+$("ongletAccueil").onclick = () => montrer("accueil");
+$("ongletReglages").onclick = () => montrer("reglages");
 $("go").onclick = demarrer;
 $("relire").onclick = chercher;
 $("libre").onclick = () => choisir(LIBRE);

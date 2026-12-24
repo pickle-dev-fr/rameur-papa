@@ -33,7 +33,7 @@ Il faut Android 9 ou plus.
 
 ### Santé Connect
 
-Dans l'appli, en bas : **Autoriser Santé Connect**. Elle y écrit la durée, la distance et les calories, et n'y lit rien.
+Dans l'onglet **Réglages** de l'appli : **Autoriser Santé Connect**. Elle y écrit la durée, la distance et les calories, et n'y lit rien.
 Sous Android 13 ou plus ancien, installe d'abord Santé Connect depuis le Play Store.
 
 ### Google Sheet
@@ -44,7 +44,7 @@ Sous Android 13 ou plus ancien, installe d'abord Santé Connect depuis le Play S
 2. Exécute la fonction **installer** et accepte les autorisations. Les onglets se créent tout seuls.
 3. **Déployer > Nouveau déploiement > Application Web**, exécuter en tant que **Moi**, accès **Tout le monde**. Copie l'adresse.
 4. Recharge le Sheet, menu **Rameur > Code de liaison**, colle l'adresse.
-5. Colle le code obtenu dans les **Réglages** de l'appli.
+5. Colle le code obtenu dans l'onglet **Réglages** de l'appli.
 
 Le code de liaison donne accès aux séances : ne le partage pas.
 
