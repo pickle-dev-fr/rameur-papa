@@ -1,0 +1,8 @@
+<resources>
+    <style name="Rameur" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#DCEDF9</item>
+        <item name="android:statusBarColor">#DCEDF9</item>
+        <item name="android:navigationBarColor">#DCEDF9</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

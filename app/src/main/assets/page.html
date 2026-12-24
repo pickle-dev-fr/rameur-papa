@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#dcedf9">
+<title>Rameur</title>
+<style>
+:root{--ciel:#dcedf9;--papier:#fff;--encre:#1b1b1b;--doux:#47555f;--vert:#2e7d4f;--ambre:#8a4b00;--trait:#c3d8e6}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--ciel);color:var(--encre);font:18px/1.4 system-ui,Roboto,sans-serif}
+main{min-height:100%;max-width:900px;margin:0 auto;padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+h1{font-size:28px;margin:0 0 4px}
+h2{font-size:20px;margin:28px 0 8px}
+p{margin:0 0 12px}
+.info{color:var(--doux)}
+.carte{background:var(--papier);border-radius:18px;padding:16px;margin:0 0 12px}
+button{min-height:56px;padding:0 20px;border:1px solid var(--trait);border-radius:16px;background:var(--papier);color:var(--encre);font:700 18px system-ui,Roboto,sans-serif}
+button.fort{background:var(--vert);border-color:var(--vert);color:#fff}
+button:focus-visible{outline:3px solid var(--encre);outline-offset:2px}
+button:disabled{opacity:.5}
+.rang{display:flex;gap:10px;flex-wrap:wrap}
+.rang button{flex:1 1 140px}
+ol,ul{list-style:none;margin:0;padding:0}
+li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid var(--trait);font-variant-numeric:tabular-nums}
+li:last-child{border:0}
+li span:last-child{color:var(--doux);text-align:right}
+#seance{display:flex;flex-direction:column;justify-content:space-between;gap:8px;min-height:calc(100dvh - 32px);text-align:center}
+#consigne{font-size:20px;min-height:28px;margin:0}
+#decompte{font-size:clamp(88px,30vw,210px);line-height:.95;font-weight:800;font-variant-numeric:tabular-nums}
+#cible{font-size:clamp(26px,7vw,44px);font-weight:800}
+#cible small{font-size:.65em}
+#guide{font-size:clamp(20px,5vw,30px);font-weight:700;padding:10px 14px;border-radius:14px;background:var(--papier)}
+#guide.ok{background:var(--vert);color:#fff}
+#guide.hors{background:#ffe2b0;color:var(--ambre)}
+#mesures{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+#mesures b{display:block;font-size:clamp(22px,6vw,34px);font-variant-numeric:tabular-nums}
+#mesures span{font-size:14px;color:var(--doux)}
+#ensuite{font-weight:700;margin:0}
+@media (orientation:landscape) and (max-height:520px){
+  #decompte{font-size:38vh}
+  #cible{font-size:9vh}
+  #guide{font-size:20px;padding:6px 14px}
+  #seance{gap:4px}
+  #seance button{min-height:48px}
+}
+input{width:100%;min-height:56px;padding:0 14px;border:1px solid var(--trait);border-radius:16px;font:16px system-ui,Roboto,sans-serif;background:var(--papier);color:var(--encre)}
+label{display:block;font-weight:700;margin-bottom:6px}
+</style>
+</head>
+<body>
+<main>
+<section id="accueil">
+  <h1>Rameur</h1>
+  <p class="info" id="etat" role="status">Rame un peu pour réveiller la console.</p>
+  <div class="carte" id="prevue">
+    <strong id="titre">Séance libre</strong>
+    <ol id="phases"></ol>
+  </div>
+  <div class="rang"><button class="fort" id="go">Démarrer cette séance</button></div>
+  <h2>Autre choix</h2>
+  <div class="rang">
+    <button id="relire">Relire la séance de Muse</button>
+    <button id="libre">Séance libre</button>
+    <button id="essai">Essai de 3 minutes</button>
+  </div>
+  <h2>Séances faites</h2>
+  <div class="carte"><ul id="historique"></ul></div>
+  <h2>Réglages</h2>
+  <div class="carte">
+    <label for="code">Code de liaison du Google Sheet</label>
+    <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://script.google.com/…#…">
+    <p class="info" id="etatCode" role="status"></p>
+    <div class="rang"><button id="relier">Relier</button></div>
+  </div>
+  <div class="carte">
+    <strong>Santé Connect</strong>
+    <p class="info" id="etatSante" role="status"></p>
+    <div class="rang"><button id="autoriser">Autoriser Santé Connect</button></div>
+  </div>
+</section>
+
+<section id="seance" hidden>
+  <p id="consigne"></p>
+  <div>
+    <div id="decompte">0:00</div>
+    <div id="cible"></div>
+  </div>
+  <div id="guide" role="status">Rame pour lancer le chrono</div>
+  <div id="mesures">
+    <div><b id="cadence">0</b><span>coups/min</span></div>
+    <div><b id="coups">0</b><span>coups</span></div>
+    <div><b id="metres">0</b><span>mètres</span></div>
+    <div><b id="kcal">0</b><span>kcal</span></div>
+  </div>
+  <p class="info" id="avance"></p>
+  <p id="ensuite"></p>
+  <div class="rang">
+    <button class="fort" id="pause">Pause</button>
+    <button id="suivante">Phase suivante</button>
+    <button id="son">Bips : oui</button>
+    <button id="fin">Terminer</button>
+  </div>
+</section>
+
+<section id="bilan" hidden>
+  <h1>Séance terminée</h1>
+  <p class="info" id="envoi" role="status"></p>
+  <div class="carte"><ul id="totaux"></ul></div>
+  <h2 id="titrePhases">Par phase</h2>
+  <div class="carte" id="cartePhases"><ul id="parPhase"></ul></div>
+  <div class="rang"><button class="fort" id="retour">Retour à l'accueil</button></div>
+</section>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const chrono = s => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+const attendre = ms => new Promise(r => setTimeout(r, ms));
+const VITESSE = window.VITESSE || 1; // sert seulement aux tests
+const fourchette = p => !p.cadence_max ? "Repos" : p.cadence_min === p.cadence_max ? String(p.cadence_max) : `${p.cadence_min}–${p.cadence_max}`;
+
+/* ---------- Mémoire du téléphone ---------- */
+const lire = (cle, defaut) => { try { return JSON.parse(localStorage.getItem(cle)) ?? defaut; } catch (e) { return defaut; } };
+const ecrire = (cle, v) => { try { localStorage.setItem(cle, JSON.stringify(v)); return true; } catch (e) { return false; } };
+let seances = lire("seances", []);
+
+/* ---------- Échanges avec Android ---------- */
+const attentes = new Map();
+let numero = 0;
+function appeler(fonction, ...args) {
+  return new Promise((ok, ko) => {
+    const n = String(++numero);
+    attentes.set(n, { ok, ko });
+    Natif[fonction](n, ...args);
+  });
+}
+function natif(nom, d) {
+  if (nom === "reponse") {
+    const a = attentes.get(d.numero); attentes.delete(d.numero);
+    if (a) "erreur" in d ? a.ko(new Error(d.erreur)) : a.ok(d.texte);
+  } else if (nom === "sante") {
+    $("etatSante").textContent = { ok: "Autorisé : les séances y sont écrites.", absente: "Pas disponible sur ce téléphone.",
+      "a-autoriser": "Pas encore autorisé." }[d.etat];
+    $("autoriser").hidden = d.etat !== "a-autoriser";
+    santeOk = d.etat === "ok";
+    if (santeOk) rattraper();
+  } else rameur(nom, d);
+}
+let santeOk = false;
+
+/* ---------- Google Sheet ---------- */
+async function feuille(action, plus) {
+  const [adresse, cle] = lire("liaison", "").split("#");
+  if (!cle) throw new Error("sans-lien");
+  let r;
+  try { r = JSON.parse(await appeler("feuille", adresse, JSON.stringify({ cle, action, ...plus }))); }
+  catch (e) { throw new Error(e instanceof SyntaxError ? "reponse-illisible" : e.message); }
+  if (r.erreur) throw new Error(r.erreur);
+  return r;
+}
+
+/* ---------- Enregistrement : téléphone, puis Sheet et Santé Connect ---------- */
+function garder(s) {
+  const i = seances.findIndex(x => x.id === s.id);
+  if (i < 0) seances.push(s); else seances[i] = s;
+  // On garde 100 séances ; celles qui ne sont pas encore envoyées ne sont jamais effacées.
+  while (seances.length > 100) { const k = seances.findIndex(x => x.dansFeuille); if (k < 0) break; seances.splice(k, 1); }
+  return ecrire("seances", seances);
+}
+function resumer(s) {
+  const d = s.points.at(-1), total = { duree: d[0], coups: d[1], metres: d[2], kcal: d[3], cadence: d[0] ? Math.round(d[1] * 60 / d[0]) : 0 };
+  let visees = 0, bonnes = 0;
+  const phases = s.phases.map((p, i) => {
+    const pts = s.points.filter(x => x[5] === i), actifs = pts.filter(x => x[4]);
+    const dans = actifs.filter(x => x[4] >= p.cadence_min && x[4] <= p.cadence_max).length;
+    if (p.cadence_max) { visees += pts.length; bonnes += dans; }
+    const avant = s.points.filter(x => x[5] < i).at(-1)?.[1] ?? 0;
+    return { nom: p.nom, duree: pts.length, cadence_min: p.cadence_min, cadence_max: p.cadence_max,
+      moyenne: actifs.length ? Math.round(actifs.reduce((a, x) => a + x[4], 0) / actifs.length) : null,
+      cible: p.cadence_max && pts.length ? Math.round(100 * dans / pts.length) : null,
+      coups: pts.length ? pts.at(-1)[1] - avant : 0 };
+  });
+  return { id: s.id, titre: s.titre, debut: s.debut, fin: s.fin, ...total, cible: visees ? Math.round(100 * bonnes / visees) : null, phases };
+}
+async function envoyer(s) {
+  const r = resumer(s), erreurs = [];
+  if (!s.dansFeuille) try { await feuille("seance", { seance: r }); s.dansFeuille = true; } catch (e) { erreurs.push(e.message); }
+  if (!s.dansSante && santeOk) try { await appeler("ecrireSante", JSON.stringify(r)); s.dansSante = true; } catch (e) { s.erreurSante = e.message; }
+  garder(s); lister();
+  return erreurs[0];
+}
+let rattrapage = null;
+const rattraper = () => rattrapage ??= (async () => {
+  for (const s of [...seances]) if (s.fin && (!s.dansFeuille || (!s.dansSante && santeOk))) await envoyer(s);
+})().finally(() => { rattrapage = null; });
+
+/* ---------- Accueil ---------- */
+const LIBRE = { titre: "Séance libre", phases: [] };
+const ESSAI = { titre: "Essai de 3 minutes", phases: [
+  { nom: "Échauffement", duree_s: 60, cadence_min: 18, cadence_max: 20, consigne: "Facile, respiration calme." },
+  { nom: "Bloc central", duree_s: 60, cadence_min: 22, cadence_max: 24, consigne: "Pousse avec les jambes." },
+  { nom: "Retour au calme", duree_s: 60, cadence_min: 16, cadence_max: 18, consigne: "Relâche les épaules." }] };
+let choisie = LIBRE;
+const ligne = (a, b) => {
+  const li = document.createElement("li"), x = document.createElement("span"), y = document.createElement("span");
+  x.textContent = a; y.textContent = b; li.append(x, y); return li;
+};
+function choisir(p) {
+  choisie = p;
+  const total = p.phases.reduce((a, x) => a + x.duree_s, 0);
+  $("titre").textContent = total ? `${p.titre} · ${chrono(total)}` : p.titre;
+  $("phases").replaceChildren(...(p.phases.length
+    ? p.phases.map(x => ligne(x.nom, `${chrono(x.duree_s)} · ${x.cadence_max ? fourchette(x) + " coups/min" : "repos"}`))
+    : [ligne("Tu rames comme tu veux, tout est enregistré.", "")]));
+}
+function montrer(id) { for (const s of ["accueil", "seance", "bilan"]) $(s).hidden = s !== id; scrollTo(0, 0); }
+function lister() {
+  $("historique").replaceChildren(...(seances.length ? [...seances].reverse().slice(0, 15).map(s => {
+    const p = s.points.at(-1) || [0, 0, 0];
+    return ligne(new Date(s.debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }),
+      `${chrono(p[0])} · ${p[1]} coups${s.dansFeuille ? "" : " · pas encore envoyée"}`);
+  }) : [ligne("Aucune séance pour l'instant.", "")]));
+}
+async function chercher() {
+  $("etat").textContent = "Je lis la séance dans le Google Sheet…";
+  try {
+    const p = await feuille("programme");
+    if (p.phases.length) choisir(p);
+    $("etat").textContent = !p.phases.length ? "L'onglet Programme est vide : demande une séance à Muse."
+      : p.ignorees.length ? `Attention : ${p.ignorees.length > 1 ? "lignes illisibles" : "ligne illisible"} dans Programme (${p.ignorees.join(", ")}).`
+      : "Séance préparée par Muse. Rame un peu pour réveiller la console.";
+    return true;
+  } catch (e) {
+    $("etat").textContent = e.message === "sans-lien" ? "Pas encore relié au Google Sheet : voir Réglages, en bas."
+      : e.message === "cle-refusee" ? "Le Google Sheet refuse le code de liaison : recopie-le dans Réglages."
+      : e.message === "reponse-illisible" ? "Le Google Sheet ne répond pas comme prévu : vérifie l'accès « Tout le monde » du déploiement."
+      : "Google Sheet injoignable. Tu peux ramer quand même, la séance partira plus tard.";
+    return false;
+  }
+}
+
+/* ---------- Rameur : évènements envoyés par Android ---------- */
+function rameur(nom, d) {
+  if (nom === "mesure") { if (s && !arret) { s.coupee = false; mesurer(d); } }
+  else if (nom === "connecte") { precedent = null; if (s && !arret) s.coupee = false; else lancer(); }
+  else if (nom === "coupe") { if (s) { s.coupee = true; s.t.cadence = 0; recentes = []; } }
+  else {
+    $("etat").textContent = { introuvable: "Rameur introuvable. Rame quelques coups, ferme Kinomap, puis réessaie.",
+      "bluetooth-coupe": "Le Bluetooth est coupé : allume-le, puis réessaie.",
+      "bluetooth-refuse": "L'appli a besoin de l'autorisation « Appareils à proximité » pour trouver le rameur." }[nom] || nom;
+    $("go").disabled = false;
+  }
+}
+
+/* ---------- Bips ---------- */
+let audio = null, bips = lire("bips", true), prochainBip = 0;
+function bip(hauteur, duree = 0.07, retard = 0) {
+  if (!audio || !bips) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + retard;
+  o.frequency.value = hauteur;
+  g.gain.setValueAtTime(0.35, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + duree);
+}
+const afficherSon = () => $("son").textContent = "Bips : " + (bips ? "oui" : "non");
+
+/* ---------- Séance ---------- */
+let s = null, arret = false, pause = false, phase = 0, debutPhase = 0, ecoule = 0, dernierSon = -1;
+let precedent = null, recentes = [];
+const phaseEnCours = () => s.phases[phase];
+function mesurer(m) {
+  // Les compteurs repartent de zéro à chaque connexion : on additionne les écarts.
+  const ecart = k => precedent ? (m[k] >= precedent[k] ? m[k] - precedent[k] : m[k]) : 0;
+  const coup = ecart("coups");
+  const compte = !pause || !s.lancee;
+  if (compte) { s.t.coups += coup; s.t.metres += ecart("metres"); s.t.kcal += ecart("kcal"); }
+  if (coup) recentes = [...recentes, m.cadence].slice(-4);
+  if (!m.cadence) recentes = [];
+  s.t.cadence = recentes.length ? Math.round(recentes.reduce((a, b) => a + b, 0) / recentes.length) : 0;
+  if (coup && !s.lancee) { s.lancee = true; s.debut = new Date().toISOString(); }
+  precedent = m;
+}
+function avancer(dt) {
+  if (!s.lancee || pause) return;
+  ecoule += dt;
+  const p = phaseEnCours();
+  if (p) {
+    const reste = Math.ceil(p.duree_s - (ecoule - debutPhase));
+    if (reste <= 3 && reste > 0 && reste !== dernierSon) { dernierSon = reste; bip(660, 0.12); }
+    if (reste <= 0) changerPhase(debutPhase + p.duree_s);
+  }
+  const t = Math.floor(ecoule);
+  if (t > (s.points.at(-1)?.[0] ?? -1)) {
+    s.points.push([t, s.t.coups, s.t.metres, Math.round(s.t.kcal * 10) / 10, s.t.cadence, phase]);
+    if (s.points.length % 10 === 0) garder(s);
+  }
+}
+function changerPhase(quand) {
+  if (phase >= s.phases.length) return;
+  phase++; debutPhase = quand; dernierSon = -1;
+  bip(990, 0.2); bip(1320, 0.35, 0.22);
+  if (phase >= s.phases.length) arret = true;
+}
+function dessiner() {
+  const p = phaseEnCours(), guidee = s.phases.length > 0;
+  $("consigne").textContent = p ? [p.nom, p.consigne].filter(Boolean).join(" · ") : s.titre;
+  $("decompte").textContent = p ? chrono(Math.ceil(p.duree_s - (ecoule - debutPhase))) : chrono(Math.floor(ecoule));
+  $("cible").textContent = p ? (p.cadence_max ? fourchette(p) + " coups / min" : "Repos") : "";
+  const total = s.phases.reduce((a, x) => a + x.duree_s, 0);
+  const resteTotal = p ? p.duree_s - (ecoule - debutPhase) + s.phases.slice(phase + 1).reduce((a, x) => a + x.duree_s, 0) : 0;
+  $("avance").textContent = guidee ? `Fait ${chrono(Math.floor(ecoule))} · reste ${chrono(Math.ceil(resteTotal))} sur ${chrono(total)}` : "";
+  const apres = s.phases[phase + 1];
+  $("ensuite").textContent = apres ? `Ensuite : ${apres.nom}, ${chrono(apres.duree_s)}${apres.cadence_max ? " à " + fourchette(apres) + " coups/min" : " de repos"}` : "";
+  for (const k of ["cadence", "coups", "metres"]) $(k).textContent = s.t[k];
+  $("kcal").textContent = (Math.round(s.t.kcal * 10) / 10).toLocaleString("fr-FR");
+  $("suivante").hidden = !guidee;
+  $("pause").textContent = pause ? "Reprendre" : "Pause";
+  const g = $("guide"), c = s.t.cadence;
+  let texte = "", classe = "";
+  if (s.coupee) [texte, classe] = ["Connexion perdue, je réessaie…", "hors"];
+  else if (!s.lancee) texte = "Rame pour lancer le chrono";
+  else if (pause) texte = "En pause";
+  else if (!p) texte = "Séance libre";
+  else if (!p.cadence_max) texte = "Récupère";
+  else if (!c) [texte, classe] = ["Reprends les coups de rame", "hors"];
+  else if (c < p.cadence_min) [texte, classe] = ["Accélère un peu", "hors"];
+  else if (c > p.cadence_max) [texte, classe] = ["Ralentis un peu", "hors"];
+  else [texte, classe] = ["Dans la cible", "ok"];
+  if (g.textContent !== texte) g.textContent = texte;
+  g.className = classe;
+}
+function metronome() {
+  const p = phaseEnCours(), t = performance.now();
+  if (!s.lancee || pause || !p?.cadence_max) { prochainBip = 0; return; }
+  if (t >= prochainBip) {
+    bip(440);
+    const intervalle = 60000 / ((p.cadence_min + p.cadence_max) / 2);
+    prochainBip = prochainBip && t - prochainBip < intervalle ? prochainBip + intervalle : t + intervalle;
+  }
+}
+function demarrer() {
+  $("go").disabled = true;
+  $("etat").textContent = "Je cherche le rameur… Rame quelques coups.";
+  audio ??= new AudioContext(); audio.resume();
+  Natif.connecter();
+}
+async function lancer() {
+  s = { id: crypto.randomUUID(), debut: new Date().toISOString(), fin: null, titre: choisie.titre, phases: structuredClone(choisie.phases),
+    points: [], dansFeuille: false, dansSante: false, t: { coups: 0, metres: 0, kcal: 0, cadence: 0 }, lancee: false, coupee: false };
+  arret = pause = false; phase = debutPhase = ecoule = prochainBip = 0; dernierSon = -1; precedent = null; recentes = [];
+  Natif.ecranAllume(true);
+  montrer("seance"); dessiner();
+  let avant = performance.now();
+  while (!arret) {
+    await attendre(50);
+    const t = performance.now();
+    avancer((t - avant) / 1000 * VITESSE); avant = t;
+    metronome(); dessiner();
+  }
+  Natif.deconnecter();
+  Natif.ecranAllume(false);
+  $("go").disabled = false;
+  await conclure();
+}
+async function conclure() {
+  const f = s; s = null;
+  if (!f.points.length) { montrer("accueil"); $("etat").textContent = "Aucun coup de rame : rien n'a été enregistré."; return; }
+  f.fin = new Date().toISOString();
+  const garde = garder(f), r = resumer(f);
+  $("totaux").replaceChildren(ligne("Durée", chrono(r.duree)), ligne("Coups", r.coups), ligne("Distance", r.metres + " m"),
+    ligne("Calories", r.kcal.toLocaleString("fr-FR") + " kcal"), ligne("Cadence moyenne", r.cadence + " coups/min"));
+  $("titrePhases").hidden = $("cartePhases").hidden = !r.phases.length;
+  $("parPhase").replaceChildren(...r.phases.map(p => ligne(p.nom, !p.duree ? "pas faite"
+    : !p.cadence_max ? "repos" : `${p.moyenne ?? 0} coups/min · ${p.cible} % dans la cible`)));
+  montrer("bilan");
+  $("envoi").textContent = "Envoi vers le Google Sheet…";
+  const erreur = await envoyer(f);
+  const sante = f.dansSante ? " Elle est aussi dans Santé Connect." : f.erreurSante ? " Santé Connect a refusé : " + f.erreurSante + "." : "";
+  $("envoi").textContent = (!erreur ? "Séance ajoutée au Google Sheet. Tu peux le dire à Muse."
+    : erreur === "sans-lien" ? "Enregistrée sur le téléphone. Relie le Google Sheet dans Réglages pour que Muse la voie."
+    : garde ? "Enregistrée sur le téléphone. Elle partira vers le Google Sheet à la prochaine ouverture."
+    : "Attention : l'envoi a échoué et la mémoire du téléphone est pleine.") + sante;
+}
+/** Bouton retour d'Android : vrai si la page s'en occupe. */
+function retourArriere() {
+  if (!$("seance").hidden) return true; // une séance ne se quitte que par « Terminer »
+  if (!$("bilan").hidden) { $("retour").click(); return true; }
+  return false;
+}
+
+$("go").onclick = demarrer;
+$("relire").onclick = chercher;
+$("libre").onclick = () => choisir(LIBRE);
+$("essai").onclick = () => choisir(ESSAI);
+$("pause").onclick = () => { pause = !pause; };
+$("suivante").onclick = () => { if (s.lancee) changerPhase(ecoule); };
+$("fin").onclick = () => { arret = true; };
+$("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); };
+$("retour").onclick = () => { montrer("accueil"); chercher(); };
+$("autoriser").onclick = () => Natif.autoriserSante();
+$("relier").onclick = async () => {
+  const code = $("code").value.trim();
+  if (!/^https:\/\/script\.google\.com\/\S+\/exec#[0-9a-f]{32}$/.test(code)) {
+    $("etatCode").textContent = "Ce code n'est pas complet : il contient l'adresse, un # puis la clé."; return;
+  }
+  ecrire("liaison", code); $("code").value = "";
+  $("etatCode").textContent = "Vérification…";
+  const ok = await chercher();
+  $("etatCode").textContent = ok ? "Relié." : $("etat").textContent;
+  if (ok) rattraper();
+};
+// Une séance interrompue (appli fermée, téléphone éteint) est conservée telle quelle.
+for (const x of seances) if (!x.fin) x.fin = new Date(Date.parse(x.debut) + 1000 * (x.points.at(-1)?.[0] ?? 1)).toISOString();
+$("etatCode").textContent = lire("liaison", "") ? "Déjà relié. Colle un nouveau code pour changer." : "Pas encore relié.";
+afficherSon(); choisir(LIBRE); lister();
+Natif.etatSante();
+chercher().then(ok => ok && rattraper());
+</script>
+</body>
+</html>
