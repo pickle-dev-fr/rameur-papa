@@ -11,8 +11,8 @@ class ConfidentialiteActivity : ComponentActivity() {
             setPadding(48, 160, 48, 48)
             textSize = 18f
             text = "Rameur écrit dans Santé Connect la durée, la distance et les calories de tes séances. " +
-                "L'appli ne lit aucune donnée de santé.\n\nLes séances sont aussi envoyées au Google Sheet " +
-                "que tu as relié, et nulle part ailleurs."
+                "L'appli ne lit aucune donnée de santé.\n\nLes séances sont aussi écrites dans le fichier " +
+                "de résultats que tu as choisi, et nulle part ailleurs."
         })
     }
 }

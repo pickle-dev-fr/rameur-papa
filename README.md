@@ -1,7 +1,7 @@
 # Skandika Venn App
 
 Appli Android pour le rameur **Skandika Venn** (SF-265x). Elle se connecte à la console en Bluetooth, guide une séance
-préparée par une IA, puis enregistre le résultat dans un Google Sheet et dans Santé Connect.
+préparée par une IA, puis enregistre le résultat dans un fichier de ton Google Drive et dans Santé Connect.
 
 <img src="docs/seance.png" alt="Séance guidée : temps restant, cadence à tenir, coups, distance et calories" width="260">
 
@@ -13,7 +13,7 @@ préparée par une IA, puis enregistre le résultat dans un Google Sheet et dans
 - **Séance guidée** : phases, temps restant, cadence à tenir, bips au rythme demandé, message quand tu t'écartes de la cible.
 - **Mesures en direct** : cadence, coups, distance, calories. Si le Bluetooth coupe, l'appli se reconnecte sans perdre la séance.
 - **Préparation par une IA** : elle écrit la séance dans un Google Sheet, l'appli la lit.
-- **Enregistrement** : sur le téléphone, dans le Google Sheet et dans Santé Connect. Sans réseau, l'envoi se fait plus tard.
+- **Enregistrement** : sur le téléphone, dans un fichier de résultats et dans Santé Connect. En cas d'échec, l'envoi est refait plus tard.
 - **Mises à jour** : l'appli vérifie à chaque ouverture et propose d'installer la nouvelle version.
 
 Elle marche aussi sans IA ni Google Sheet, en séance libre.
@@ -34,25 +34,24 @@ Il faut Android 9 ou plus.
 Dans l'appli, en bas : **Autoriser Santé Connect**. Elle y écrit la durée, la distance et les calories, et n'y lit rien.
 Sous Android 13 ou plus ancien, installe d'abord Santé Connect depuis le Play Store.
 
-### Google Sheet
+### Google Drive et l'IA qui prépare les séances
 
-Dans l'appli, en bas : **Relier à Google**, puis choisis le compte que l'IA utilisera. L'appli crée une feuille « Rameur »
-dans le Google Drive de ce compte. Elle n'a accès qu'à cette feuille, pas au reste du Drive. Après une réinstallation, le même
-bouton retrouve la feuille existante.
+Pensé pour Muse, de Meta, mais toute IA capable d'écrire dans un Google Sheet et de lire un fichier de Google Drive convient.
+Active ses connecteurs **Google Sheets** et **Google Drive**, puis, en bas de l'appli :
 
-| Onglet | Écrit par | Contenu |
+1. **Copier les consignes**, et colle-les dans l'IA. Elle prépare la feuille « Rameur » et te donne son lien.
+2. Dans Google Sheets, partage la feuille en lecture à **Tous les utilisateurs disposant du lien**. Colle le lien dans l'appli.
+3. **Choisir l'emplacement** du fichier des résultats : prends Google Drive et garde le nom proposé.
+
+Il n'y a ni script, ni compte à créer, ni appli à déclarer chez Google.
+
+| Fichier | Écrit par | Contenu |
 |---|---|---|
-| Programme | l'IA | une ligne par séance, avec sa structure en JSON |
-| Séances | l'appli | une ligne par séance faite |
-| Phases | l'appli | le détail, une ligne par phase |
-| Mode d'emploi | l'appli | les consignes pour l'IA |
+| Feuille « Rameur », onglet Programme | l'IA | une ligne par séance, avec sa structure en JSON |
+| `Résultats rameur.csv` | l'appli | une ligne par séance faite, avec le détail des phases en JSON |
 
-### L'IA qui prépare les séances
-
-Pensé pour Muse, de Meta, mais toute IA capable de lire et d'écrire dans un Google Sheet convient. Active son connecteur
-**Google Sheets** (et **Google Drive** si elle a besoin de chercher le fichier), puis dis-lui :
-
-> Ouvre mon Google Sheet Rameur, lis l'onglet Mode d'emploi, puis prépare ma séance dans l'onglet Programme.
+L'appli prend toujours la dernière ligne de Programme. Toute personne qui a le lien peut lire cette feuille : n'y mets rien de
+personnel. Les résultats sont dans l'autre fichier, qui reste privé.
 
 Exemple de structure :
 
@@ -92,17 +91,9 @@ et des mises à jour. GitHub Actions teste et compile l'APK à chaque envoi :
 Android n'installe une mise à jour que si la signature est la même. Elle vient des secrets `SIGNATURE_BASE64` et
 `SIGNATURE_MOT_DE_PASSE` du dépôt. Si tu reprends le projet, utilise ta propre clé et change `DEPOT` et `ADRESSE_APK` dans `MiseAJour.kt`.
 
-La connexion à Google demande de déclarer l'appli une fois dans la [console Google Cloud](https://console.cloud.google.com), gratuitement :
-
-1. Crée un projet, puis active **Google Sheets API** et **Google Drive API**.
-2. Configure l'écran d'autorisation (audience **Externe**) et publie l'application.
-3. Crée un client OAuth de type **Android** avec le nom du package et l'empreinte SHA-1 de ta clé de signature.
-
-Il n'y a aucune clé à copier dans le code : Google reconnaît l'appli à son package et à sa signature.
-
 ## Évolutions envisagées
 
-- d'autres connecteurs que Google Sheet et Santé Connect ;
+- d'autres connecteurs que Google Drive et Santé Connect ;
 - Claude pour préparer et analyser les séances ;
 - Home Assistant ;
 - des graphes en direct pendant la séance.

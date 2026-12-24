@@ -52,6 +52,8 @@ li span:last-child{color:var(--doux);text-align:right}
   #seance .rang{flex-wrap:nowrap}
   #seance button{min-height:46px;flex:1 1 0;padding:0 8px;font-size:16px}
 }
+label{display:block;font-weight:700;margin:0 0 8px}
+input{width:100%;min-height:56px;padding:0 14px;margin:0 0 12px;border:1px solid var(--trait);border-radius:16px;font:18px system-ui,Roboto,sans-serif;color:var(--encre);background:#fff}
 </style>
 </head>
 <body>
@@ -79,9 +81,20 @@ li span:last-child{color:var(--doux);text-align:right}
   <div class="carte"><ul id="historique"></ul></div>
   <h2>Réglages</h2>
   <div class="carte">
-    <strong>Google Sheet</strong>
-    <p class="info" id="etatGoogle" role="status"></p>
-    <div class="rang"><button id="relier">Relier à Google</button></div>
+    <strong>1. Préparer Muse</strong>
+    <p class="info" id="etatConsignes" role="status">Copie ces consignes et colle-les dans Muse. Elle prépare la feuille des séances et te donne son lien.</p>
+    <div class="rang"><button id="consignes">Copier les consignes</button></div>
+  </div>
+  <div class="carte">
+    <label for="lien">2. Lien de la feuille des séances</label>
+    <input id="lien" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://docs.google.com/spreadsheets/…">
+    <p class="info" id="etatLien" role="status"></p>
+    <div class="rang"><button id="relier">Relier la feuille</button></div>
+  </div>
+  <div class="carte">
+    <strong>3. Fichier des résultats</strong>
+    <p class="info" id="etatFichier" role="status"></p>
+    <div class="rang"><button id="fichier">Choisir l'emplacement</button></div>
   </div>
   <div class="carte">
     <strong>Santé Connect</strong>
@@ -181,85 +194,44 @@ async function installerMaj() {
 }
 function finMaj(message) { $("etatMaj").textContent = message === "annulée" ? "Installation annulée." : "Installation impossible : " + message + "."; }
 
-/* ---------- Google Sheet : l'appli crée la feuille, l'IA la remplit ---------- */
-const API = "https://sheets.googleapis.com/v4/spreadsheets";
-const TITRES = {
-  Programme: ["Date prévue", "Séance", "Objectif", "Structure", "Statut", "Id séance"],
-  "Séances": ["Id", "Date", "Séance", "Durée (s)", "Coups", "Distance (m)", "Calories (kcal)", "Cadence moyenne", "Temps dans la cible (%)"],
-  Phases: ["Id séance", "N°", "Phase", "Durée (s)", "Cadence min", "Cadence max", "Cadence moyenne", "Temps dans la cible (%)", "Coups"]
-};
-const NUMERO = { Programme: 1, "Séances": 2, Phases: 3, Aide: 4 };
+/* ---------- Drive : l'IA écrit la feuille Programme, l'appli écrit le fichier des résultats ---------- */
 const EXEMPLE = [
   { nom: "Échauffement", duree: "3:00", cadence: [18, 20], consigne: "Facile, respiration calme." },
   { repeter: 4, blocs: [{ nom: "Sprint", duree: "0:30", cadence: [28, 30], consigne: "À fond, dos droit." }, { nom: "Repos", duree: "1:00" }] },
   { nom: "Bloc central", duree: "7:00", cadence: [20, 22], consigne: "Pousse avec les jambes." },
   { nom: "Retour au calme", duree: "2:00", cadence: [16, 18], consigne: "Relâche les épaules." }];
-const AIDE = [
-  "Mode d'emploi pour l'IA",
-  "Une séance = une seule ligne dans l'onglet Programme. Ajoute toujours tes lignes à la fin, sans toucher aux anciennes : elles servent d'historique.",
-  "L'appli prend toujours la dernière ligne remplie, sauf si son Statut est « faite » ou « annulée ». Prépare donc une seule séance à la fois, juste avant l'entraînement.",
-  "Colonne Date prévue : facultative. Colonne Séance : un nom court. Colonne Objectif : le but de la séance, en une phrase.",
-  "Colonne Statut : laisse-la vide. Écris « annulée » pour qu'une séance soit sautée. L'appli écrit « faite », ou « illisible » avec la raison si la Structure est mal écrite : corrige alors la Structure et vide le Statut.",
-  "Colonne Id séance : laisse-la vide. L'appli la remplit pour relier la ligne aux onglets Séances et Phases.",
-  "Colonne Structure : une liste JSON de blocs, dans l'ordre, écrite dans une seule cellule.",
-  "Bloc simple : nom, duree (\"3:00\" ou un nombre de secondes, de 5 s à 2 h), cadence ([18, 20] ou 20, en coups par minute, de 5 à 60), consigne (phrase courte affichée pendant le bloc). Sans cadence, le bloc est un repos.",
-  "Bloc répété : { \"repeter\": 6, \"blocs\": [ ... ] }. Il peut contenir d'autres blocs répétés. 200 phases au maximum une fois tout déplié.",
-  "Exemple de Structure :",
-  JSON.stringify(EXEMPLE),
-  "Après la séance, l'appli ajoute une ligne dans Séances et une ligne par phase dans Phases. Ne modifie jamais ces deux onglets, ne renomme et ne supprime aucun onglet."
-];
-const cellule = v => v === null || v === undefined || v === "" ? {} : { userEnteredValue: typeof v === "number" ? { numberValue: v } : { stringValue: String(v) } };
-const rangee = l => ({ values: l.map(cellule) });
-/** Date au format des tableurs, à l'heure du téléphone. */
-function dateFeuille(iso) {
-  const d = new Date(iso);
-  return { userEnteredValue: { numberValue: (d - d.getTimezoneOffset() * 60000) / 86400000 + 25569 },
-    userEnteredFormat: { numberFormat: { type: "DATE_TIME", pattern: "dd/mm/yyyy hh:mm" } } };
-}
-async function google(methode, adresse, corps) {
-  return JSON.parse(await appeler("google", methode, adresse, corps ? JSON.stringify(corps) : "") || "{}");
-}
-const plage = p => `${API}/${lire("fichier", "")}/values/${encodeURIComponent(p)}`;
-async function creerFichier() {
-  const onglet = (nom, lignes, largeurs) => ({
-    properties: { sheetId: NUMERO[nom] ?? NUMERO.Aide, title: nom, gridProperties: { rowCount: 1000, columnCount: Math.max(largeurs.length, 1), frozenRowCount: nom in TITRES ? 1 : 0 } },
-    data: [{ startRow: 0, startColumn: 0, rowData: lignes.map((l, i) => i ? rangee(l) : { values: l.map(v => ({ ...cellule(v), userEnteredFormat: { textFormat: { bold: true } } })) }),
-      columnMetadata: largeurs.map(pixelSize => ({ pixelSize })) }]
-  });
-  const f = await google("POST", API, {
-    properties: { title: "Rameur", locale: "fr_FR" },
-    sheets: [
-      onglet("Programme", [TITRES.Programme, ["", "Première séance", "Prendre la machine en main", JSON.stringify(EXEMPLE)]], [110, 180, 260, 420, 120, 280]),
-      onglet("Séances", [TITRES["Séances"]], [280, 140, 180, 90, 70, 100, 110, 130, 170]),
-      onglet("Phases", [TITRES.Phases], [280, 40, 160, 90, 100, 100, 130, 170, 70]),
-      onglet("Mode d'emploi", AIDE.map(x => [x]), [1000])
-    ]
-  });
-  return f.spreadsheetId;
-}
-async function relier() {
-  await appeler("relierGoogle");
-  // Après une réinstallation, on retrouve la feuille déjà créée au lieu d'en faire une deuxième.
-  const q = "name = 'Rameur' and trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet'";
-  const r = await google("GET", "https://www.googleapis.com/drive/v3/files?orderBy=createdTime&q=" + encodeURIComponent(q));
-  ecrire("fichier", r.files?.[0]?.id ?? await creerFichier());
-}
+const CONSIGNES = `Tu vas préparer mes séances de rameur. Mon appli « Rameur » les lit dans un Google Sheet.
+
+1. Utilise mon Google Sheet « Rameur ». S'il n'existe pas, crée-le. Son premier onglet s'appelle « Programme », avec ces colonnes, de A à E : Date prévue, Séance, Objectif, Structure, Statut.
+2. Donne-moi son lien, et rappelle-moi de le partager en lecture à « Tous les utilisateurs disposant du lien ». N'y mets donc rien de personnel.
+3. Quand je te demande une séance, ajoute une ligne à la fin de Programme, sans toucher aux anciennes. L'appli prend toujours la dernière ligne : prépare une seule séance à la fois. Laisse Statut vide, ou écris « annulée » pour qu'elle soit ignorée.
+4. La colonne Structure contient, dans une seule cellule, une liste JSON de blocs dans l'ordre :
+- Bloc simple : nom, duree ("3:00" ou un nombre de secondes, de 5 s à 2 h), cadence ([18, 20] ou 20, en coups par minute, de 5 à 60), consigne (phrase courte affichée pendant le bloc). Sans cadence, c'est un repos.
+- Bloc répété : { "repeter": 6, "blocs": [ ... ] }. 200 blocs au maximum une fois tout déplié.
+Exemple : ${JSON.stringify(EXEMPLE)}
+5. Après chaque séance, l'appli ajoute une ligne au fichier « Résultats rameur.csv » de mon Google Drive : durée, coups, distance, calories, cadence et détail des phases. Lis-le pour mes statistiques et pour adapter la suite, sans jamais le modifier.
+
+Garde ces consignes en mémoire.`;
 const FERMEE = /^(faite?|annul)/i;
+/** L'identifiant contenu dans un lien Google Sheets. */
+const idFeuille = lien => /\/spreadsheets\/(?:u\/\d+\/)?d\/([A-Za-z0-9_-]{20,100})/.exec(lien)?.[1] ?? "";
 async function lireProgramme() {
-  if (!lire("fichier", "")) throw new Error("sans-lien");
-  const lignes = (await google("GET", plage("Programme!A2:F") + "?valueRenderOption=UNFORMATTED_VALUE")).values || [];
+  const id = lire("feuille", "");
+  if (!id) throw new Error("sans-lien");
+  const brut = await appeler("lireFeuille", id);
+  const reponse = JSON.parse(brut.slice(brut.indexOf("{"), brut.lastIndexOf("}") + 1));
+  if (reponse.status === "error") throw new Error("feuille-illisible");
+  const lignes = reponse.table.rows.map(r => r.c.map(c => String(c?.v ?? "").trim()));
   // Seule la dernière séance écrite compte : une ancienne séance jamais faite ne ressort pas.
-  const i = lignes.findLastIndex(l => String(l[3] ?? "").trim());
-  const l = lignes[i], statut = String(l?.[4] ?? "").trim();
-  if (!l || FERMEE.test(statut)) return { titre: "", phases: [] };
-  const titre = String(l[1] || "Séance de l'IA");
-  const noter = texte => google("PUT", plage(`Programme!E${i + 2}`) + "?valueInputOption=RAW", { values: [[texte]] }).catch(() => {});
+  const i = lignes.findLastIndex(l => l[3]), l = lignes[i];
+  if (!l || FERMEE.test(l[4] ?? "")) return { titre: "", phases: [] };
+  // La feuille est en lecture seule : le téléphone retient quelle ligne a été faite.
+  const marque = JSON.stringify([i, l[1], l[3]]);
+  if (lire("faite", "") === marque) return { titre: "", phases: [], message: "Tu as déjà fait la dernière séance. Demande la suivante à Muse." };
+  const titre = l[1] || "Séance de l'IA";
   try {
-    const phases = deplier(JSON.parse(l[3]));
-    if (statut) await noter("");
-    return { titre, phases, ligne: i + 2 };
+    return { titre, phases: deplier(JSON.parse(l[3])), marque };
   } catch (e) {
-    await noter("illisible : " + e.message);
     return { titre, phases: [], message: `« ${titre} » est mal écrite (${e.message}). Demande à Muse de la corriger.` };
   }
 }
@@ -295,34 +267,26 @@ function lireCadence(c, nom) {
   if (v.length < 1 || v.length > 2 || v.some(x => !(x >= 5 && x <= 60))) throw new Error("cadence incorrecte pour " + nom);
   return [Math.round(Math.min(...v)), Math.round(Math.max(...v))];
 }
-/** Ajoute la séance, ses phases et coche Programme, en un seul envoi : tout passe ou rien ne passe. */
-async function ajouterSeance(r) {
-  if (!lire("fichier", "")) throw new Error("sans-lien");
-  const deja = (await google("GET", plage("Séances!A2:A"))).values || [];
-  if (deja.some(l => l[0] === r.id)) return;
-  const fields = "userEnteredValue,userEnteredFormat.numberFormat";
-  const ligne = rangee([r.id, null, r.titre, r.duree, r.coups, r.metres, r.kcal, r.cadence, r.cible]);
-  ligne.values[1] = dateFeuille(r.debut);
-  const requests = [{ appendCells: { sheetId: NUMERO["Séances"], rows: [ligne], fields } }];
-  if (r.phases.length) requests.push({ appendCells: { sheetId: NUMERO.Phases, fields, rows: r.phases.map((p, i) =>
-    rangee([r.id, i + 1, p.nom, p.duree, p.cadence_min || null, p.cadence_max || null, p.moyenne, p.cible, p.coups])) } });
-  if (r.ligne) {
-    const l = (await google("GET", plage(`Programme!A${r.ligne}:F${r.ligne}`))).values?.[0] || [];
-    if (String(l[1] || "Séance de l'IA") === r.titre && !FERMEE.test(l[4] ?? "")) requests.push({ updateCells: {
-      start: { sheetId: NUMERO.Programme, rowIndex: r.ligne - 1, columnIndex: 4 }, rows: [rangee(["faite", r.id])], fields: "userEnteredValue" } });
-  }
-  await google("POST", `${API}/${lire("fichier", "")}:batchUpdate`, { requests });
+const ENTETE = ["Id", "Date", "Séance", "Durée (s)", "Coups", "Distance (m)", "Calories (kcal)", "Cadence moyenne", "Temps dans la cible (%)", "Phases"];
+const csv = l => l.map(v => { const t = String(v ?? "").replace(/[\r\n]+/g, " "); return /[",]/.test(t) ? `"${t.replaceAll('"', '""')}"` : t; }).join(",");
+function dateLocale(iso) {
+  const d = new Date(iso), n = x => String(x).padStart(2, "0");
+  return `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`;
 }
+const ajouterSeance = r => appeler("ajouterResultat", r.id, csv(ENTETE),
+  csv([r.id, dateLocale(r.debut), r.titre, r.duree, r.coups, r.metres, r.kcal, r.cadence, r.cible, JSON.stringify(r.phases)]));
 const EXPLIQUER = {
-  "sans-lien": "Pas encore relié au Google Sheet : voir Réglages, en bas.",
-  "google-a-relier": "Google demande de te reconnecter : Réglages, puis Relier à Google.",
-  "google-annule": "Connexion annulée.",
-  "google-non-declare": "L'appli n'est pas encore déclarée chez Google, ou la déclaration ne correspond pas.",
-  "google-403": "Google refuse l'accès : les API Google Sheets et Google Drive ne sont peut-être pas activées.",
-  "google-404": "La feuille Rameur est introuvable. Appuie sur Relier à Google pour la retrouver ou la recréer."
+  "sans-lien": "Aucune feuille reliée : voir Réglages, en bas.",
+  "lien-incorrect": "Ce lien n'est pas celui d'un Google Sheet.",
+  "feuille-privee": "La feuille est privée. Dans Google Sheets : Partager, puis « Tous les utilisateurs disposant du lien », en lecture.",
+  "feuille-introuvable": "Feuille introuvable. Vérifie le lien dans Réglages.",
+  "feuille-illisible": "Google n'arrive pas à lire l'onglet Programme de cette feuille.",
+  "annule": "Aucun fichier choisi.",
+  "sans-fichier": "Enregistrée sur le téléphone. Choisis le fichier des résultats dans Réglages pour que Muse la voie.",
+  "fichier-injoignable": "Le fichier des résultats est injoignable. Choisis-en un nouveau dans Réglages si ça continue."
 };
 
-/* ---------- Enregistrement : téléphone, puis Sheet et Santé Connect ---------- */
+/* ---------- Enregistrement : téléphone, puis fichier des résultats et Santé Connect ---------- */
 function garder(s) {
   const i = seances.findIndex(x => x.id === s.id);
   if (i < 0) seances.push(s); else seances[i] = s;
@@ -343,7 +307,7 @@ function resumer(s) {
       cible: p.cadence_max && pts.length ? Math.round(100 * dans / pts.length) : null,
       coups: pts.length ? pts.at(-1)[1] - avant : 0 };
   });
-  return { id: s.id, titre: s.titre, ligne: s.ligne ?? null, debut: s.debut, fin: s.fin, ...total, cible: visees ? Math.round(100 * bonnes / visees) : null, phases };
+  return { id: s.id, titre: s.titre, debut: s.debut, fin: s.fin, ...total, cible: visees ? Math.round(100 * bonnes / visees) : null, phases };
 }
 async function envoyer(s) {
   const r = resumer(s), erreurs = [];
@@ -389,11 +353,11 @@ async function chercher() {
   try {
     const p = await lireProgramme();
     choisir(p.phases.length ? p : LIBRE);
-    $("etat").textContent = p.message ? p.message : !p.phases.length ? "Aucune séance à faire dans Programme : demande-en une à Muse."
+    $("etat").textContent = p.message ? p.message : !p.phases.length ? "Aucune séance à faire : demande-en une à Muse."
       : "Séance préparée par Muse. Rame un peu pour réveiller la console.";
     return true;
   } catch (e) {
-    $("etat").textContent = EXPLIQUER[e.message] || "Google Sheet injoignable. Tu peux ramer quand même, la séance partira plus tard.";
+    $("etat").textContent = EXPLIQUER[e.message] || "Feuille des séances injoignable. Tu peux ramer quand même.";
     return false;
   }
 }
@@ -503,7 +467,7 @@ function demarrer() {
   Natif.connecter();
 }
 async function lancer() {
-  s = { id: crypto.randomUUID(), debut: new Date().toISOString(), fin: null, titre: choisie.titre, ligne: choisie.ligne ?? null, phases: structuredClone(choisie.phases),
+  s = { id: crypto.randomUUID(), debut: new Date().toISOString(), fin: null, titre: choisie.titre, marque: choisie.marque ?? null, phases: structuredClone(choisie.phases),
     points: [], dansFeuille: false, dansSante: false, t: { coups: 0, metres: 0, kcal: 0, cadence: 0 }, lancee: false, coupee: false };
   arret = pause = false; phase = debutPhase = ecoule = prochainBip = 0; dernierSon = -1; precedent = null; recentes = [];
   Natif.ecranAllume(true);
@@ -524,6 +488,7 @@ async function conclure() {
   const f = s; s = null;
   if (!f.points.length) { montrer("accueil"); $("etat").textContent = "Aucun coup de rame : rien n'a été enregistré."; return; }
   f.fin = new Date().toISOString();
+  if (f.marque) ecrire("faite", f.marque);
   const garde = garder(f), r = resumer(f);
   $("totaux").replaceChildren(ligne("Durée", chrono(r.duree)), ligne("Coups", r.coups), ligne("Distance", r.metres + " m"),
     ligne("Calories", r.kcal.toLocaleString("fr-FR") + " kcal"), ligne("Cadence moyenne", r.cadence + " coups/min"));
@@ -531,12 +496,12 @@ async function conclure() {
   $("parPhase").replaceChildren(...r.phases.map(p => ligne(p.nom, !p.duree ? "pas faite"
     : !p.cadence_max ? "repos" : `${p.moyenne ?? 0} coups/min · ${p.cible} % dans la cible`)));
   montrer("bilan");
-  $("envoi").textContent = "Envoi vers le Google Sheet…";
+  $("envoi").textContent = "Écriture du résultat…";
   const erreur = await envoyer(f);
   const sante = f.dansSante ? " Elle est aussi dans Santé Connect." : f.erreurSante ? " Santé Connect a refusé : " + f.erreurSante + "." : "";
-  $("envoi").textContent = (!erreur ? "Séance ajoutée au Google Sheet. Tu peux le dire à Muse."
-    : erreur === "sans-lien" ? "Enregistrée sur le téléphone. Relie le Google Sheet dans Réglages pour que Muse la voie."
-    : garde ? "Enregistrée sur le téléphone. Elle partira vers le Google Sheet à la prochaine ouverture."
+  $("envoi").textContent = (!erreur ? "Séance ajoutée au fichier des résultats. Tu peux le dire à Muse."
+    : erreur === "sans-fichier" ? EXPLIQUER[erreur]
+    : garde ? "Enregistrée sur le téléphone. Elle sera ajoutée au fichier des résultats à la prochaine ouverture."
     : "Attention : l'envoi a échoué et la mémoire du téléphone est pleine.") + sante;
 }
 /** Bouton retour d'Android : vrai si la page s'en occupe. */
@@ -557,28 +522,34 @@ $("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); };
 $("retour").onclick = () => { montrer("accueil"); chercher(); };
 $("installer").onclick = installerMaj;
 $("autoriser").onclick = () => Natif.autoriserSante();
+$("consignes").onclick = () => { Natif.copier(CONSIGNES); $("etatConsignes").textContent = "Copié. Colle-le dans Muse."; };
 $("relier").onclick = async () => {
+  const id = idFeuille($("lien").value);
+  if (!id) { $("etatLien").textContent = EXPLIQUER["lien-incorrect"]; return; }
+  ecrire("feuille", id);
   $("relier").disabled = true;
-  $("etatGoogle").textContent = "Connexion à Google…";
-  try {
-    await relier();
-    afficherLien();
-    if (await chercher()) rattraper();
-  } catch (e) { $("etatGoogle").textContent = EXPLIQUER[e.message] || "Échec : " + e.message + "."; }
+  $("etatLien").textContent = "Je lis la feuille…";
+  $("etatLien").textContent = await chercher() ? "Relié. " + $("etat").textContent : $("etat").textContent;
   $("relier").disabled = false;
 };
-function afficherLien() {
-  $("etatGoogle").textContent = lire("fichier", "") ? "Relié. Les séances sont dans la feuille « Rameur » de ton Google Drive."
-    : "Pas encore relié. L'appli créera une feuille « Rameur » dans ton Google Drive. Elle ne verra aucun autre fichier.";
+$("fichier").onclick = async () => {
+  try { await appeler("choisirFichier"); afficherFichier(); await rattraper(); }
+  catch (e) { $("etatFichier").textContent = EXPLIQUER[e.message] || "Échec : " + e.message + "."; }
+};
+function afficherFichier() {
+  $("etatFichier").textContent = Natif.fichierChoisi() ? "Fichier choisi. Chaque séance y ajoute une ligne."
+    : "Choisis Google Drive dans le menu de l'écran qui s'ouvre, puis Enregistrer. Garde le nom proposé.";
 }
+if (lire("feuille", "")) { $("lien").value = `https://docs.google.com/spreadsheets/d/${lire("feuille", "")}/edit`; $("etatLien").textContent = "Relié."; }
 // Une séance interrompue (appli fermée, téléphone éteint) est conservée telle quelle.
 for (const x of seances) if (!x.fin) x.fin = new Date(Date.parse(x.debut) + 1000 * (x.points.at(-1)?.[0] ?? 1)).toISOString();
-afficherLien();
+afficherFichier();
 afficherSon(); choisir(LIBRE); lister();
 $("version").textContent = "Version " + Natif.version();
 Natif.etatSante();
 chercherMaj();
-chercher().then(ok => ok && rattraper());
+chercher();
+rattraper();
 </script>
 </body>
 </html>

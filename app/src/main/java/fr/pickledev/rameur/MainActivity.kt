@@ -2,6 +2,8 @@ package fr.pickledev.rameur
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -13,7 +15,6 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,7 +33,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var rameur: Rameur
     private lateinit var sante: Sante
     private lateinit var miseAJour: MiseAJour
-    private lateinit var google: Google
+    private lateinit var drive: Drive
     private val portee = MainScope()
 
     private val droitsBluetooth = if (Build.VERSION.SDK_INT >= 31)
@@ -42,8 +43,8 @@ class MainActivity : ComponentActivity() {
     private val demandeBluetooth = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
         if (r.isNotEmpty() && r.values.all { it }) rameur.demarrer() else dire("bluetooth-refuse")
     }
-    private val choixCompte = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-        google.recevoir(it.data)
+    private val choixFichier = registerForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) {
+        drive.recevoir(it)
     }
     private val demandeSante = registerForActivityResult(PermissionController.createRequestPermissionResultContract()) {
         direSante()
@@ -54,7 +55,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         sante = Sante(this)
         miseAJour = MiseAJour(this)
-        google = Google(this) { choixCompte.launch(IntentSenderRequest.Builder(it.intentSender).build()) }
+        drive = Drive(this) { choixFichier.launch("Résultats rameur.csv") }
         SuiteInstallation.auRetour = { dire("maj", JSONObject().put("message", it)) }
         rameur = Rameur(this) { nom, m ->
             dire(nom, m?.let {
@@ -174,13 +175,26 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
-        fun relierGoogle(numero: String) = repondre(numero) {
-            google.jeton(true)
+        fun copier(texte: String) = runOnUiThread {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Rameur", texte))
+        }
+
+        @JavascriptInterface
+        fun lireFeuille(numero: String, id: String) = repondre(numero) { drive.lireFeuille(id) }
+
+        @JavascriptInterface
+        fun fichierChoisi() = drive.fichierChoisi()
+
+        @JavascriptInterface
+        fun choisirFichier(numero: String) = repondre(numero) {
+            drive.choisirFichier()
             "{}"
         }
 
         @JavascriptInterface
-        fun google(numero: String, methode: String, adresse: String, corps: String) =
-            repondre(numero) { google.appeler(methode, adresse, corps) }
+        fun ajouterResultat(numero: String, id: String, entete: String, ligne: String) = repondre(numero) {
+            drive.ajouterResultat(id, entete, ligne)
+            "{}"
+        }
     }
 }
