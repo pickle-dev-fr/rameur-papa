@@ -60,4 +60,12 @@ class Sante(private val contexte: Context) {
         )
         client().insertRecords(donnees)
     }
+
+    /** Retire ce que [ecrire] a ajouté pour cette séance. Une appli ne peut effacer que ses propres données. */
+    suspend fun supprimer(s: JSONObject) {
+        val id = s.getString("id")
+        client().deleteRecords(ExerciseSessionRecord::class, emptyList(), listOf("$id-seance"))
+        if (s.getDouble("metres") > 0) client().deleteRecords(DistanceRecord::class, emptyList(), listOf("$id-distance"))
+        if (s.getDouble("kcal") > 0) client().deleteRecords(TotalCaloriesBurnedRecord::class, emptyList(), listOf("$id-calories"))
+    }
 }

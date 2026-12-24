@@ -83,6 +83,7 @@ function doPost(e) {
     if (!cle || d.cle !== cle) r = { erreur: 'cle-refusee' };
     else if (d.action === 'programme') r = lireProgramme_();
     else if (d.action === 'seance') r = ajouterSeance_(d.seance);
+    else if (d.action === 'supprimer') r = supprimerSeance_(d.id);
     else r = { erreur: 'action inconnue' };
   } catch (err) {
     r = { erreur: String(err && err.message || err) };
@@ -176,6 +177,29 @@ function ajouterSeance_(s) {
       }));
     }
     cocher_(f, s);
+    return { ok: true };
+  } finally {
+    verrou.releaseLock();
+  }
+}
+
+/** Retire une séance de Séances et de Phases, et rouvre sa ligne dans Programme. */
+function supprimerSeance_(id) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error('séance invalide');
+  const verrou = LockService.getScriptLock();
+  verrou.waitLock(20000);
+  try {
+    const f = SpreadsheetApp.getActive();
+    ['Séances', 'Phases'].forEach(function (nom) {
+      const o = f.getSheetByName(nom), n = o.getLastRow();
+      if (n < 2) return;
+      const ids = o.getRange(2, 1, n - 1, 1).getValues();
+      for (let i = ids.length - 1; i >= 0; i--) if (ids[i][0] === id) o.deleteRow(i + 2);
+    });
+    const p = f.getSheetByName('Programme'), n = p.getLastRow();
+    if (n > 1) p.getRange(2, 6, n - 1, 1).getValues().forEach(function (l, i) {
+      if (l[0] === id) p.getRange(i + 2, 5, 1, 2).setValues([['', '']]);
+    });
     return { ok: true };
   } finally {
     verrou.releaseLock();

@@ -183,6 +183,13 @@ class MainActivity : ComponentActivity() {
         }
 
         @JavascriptInterface
+        fun supprimerSante(numero: String, seance: String) = repondre(numero) {
+            check(sante.autorise()) { "Santé Connect n'est pas autorisé" }
+            sante.supprimer(JSONObject(seance))
+            "{}"
+        }
+
+        @JavascriptInterface
         fun ecrireSante(numero: String, seance: String) = repondre(numero) {
             check(sante.autorise()) { "Santé Connect n'est pas autorisé" }
             sante.ecrire(JSONObject(seance))

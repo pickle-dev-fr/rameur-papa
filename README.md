@@ -11,9 +11,11 @@ préparée par une IA, puis enregistre le résultat dans un Google Sheet et dans
 ## Ce que fait l'appli
 
 - **Séance guidée** : phases, temps restant, cadence à tenir, bips au rythme demandé, message quand tu t'écartes de la cible.
+- **Départ calé** : un coup de rame réveille la console, puis décompte 3, 2, 1. Les coups comptent à partir du top.
 - **Mesures en direct** : cadence, coups, distance, calories. Si le Bluetooth coupe, l'appli se reconnecte sans perdre la séance.
 - **Préparation par une IA** : elle écrit la séance dans un Google Sheet, l'appli la lit.
 - **Enregistrement** : sur le téléphone, dans le Google Sheet et dans Santé Connect. Sans réseau, l'envoi se fait plus tard.
+- **Suppression** : une séance de test s'efface du téléphone, du Google Sheet et de Santé Connect, après confirmation.
 - **Mises à jour** : l'appli vérifie à chaque ouverture et propose d'installer la nouvelle version.
 
 Elle marche aussi sans IA ni Google Sheet, en séance libre.

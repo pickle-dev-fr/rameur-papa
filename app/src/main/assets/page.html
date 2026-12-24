@@ -54,6 +54,10 @@ li span:last-child{color:var(--doux);text-align:right}
 }
 input{width:100%;min-height:56px;padding:0 14px;border:1px solid var(--trait);border-radius:16px;font:16px system-ui,Roboto,sans-serif;background:var(--papier);color:var(--encre)}
 label{display:block;font-weight:700;margin-bottom:6px}
+#historique li{align-items:center;flex-wrap:wrap}
+#historique li span:nth-child(2){flex:1}
+#historique button{min-height:48px;padding:0 14px;font-size:16px}
+button.danger{background:#b3261e;border-color:#b3261e;color:#fff}
 </style>
 </head>
 <body>
@@ -78,7 +82,7 @@ label{display:block;font-weight:700;margin-bottom:6px}
     <button id="essai">Essai de 3 minutes</button>
   </div>
   <h2>Séances faites</h2>
-  <div class="carte"><ul id="historique"></ul></div>
+  <div class="carte"><ul id="historique"></ul><p class="info" id="etatHistorique" role="status"></p></div>
   <h2>Réglages</h2>
   <div class="carte">
     <label for="code">Code de liaison du Google Sheet</label>
@@ -100,7 +104,7 @@ label{display:block;font-weight:700;margin-bottom:6px}
     <div id="decompte">0:00</div>
     <div id="cible"></div>
   </div>
-  <div id="guide" role="status">Rame pour lancer le chrono</div>
+  <div id="guide" role="status">Donne un coup de rame pour lancer le décompte</div>
   <div id="mesures">
     <div><b id="cadence">0</b><span>coups/min</span></div>
     <div><b id="coups">0</b><span>coups</span></div>
@@ -253,9 +257,47 @@ function montrer(id) { for (const s of ["accueil", "seance", "bilan"]) $(s).hidd
 function lister() {
   $("historique").replaceChildren(...(seances.length ? [...seances].reverse().slice(0, 15).map(s => {
     const p = s.points.at(-1) || [0, 0, 0];
-    return ligne(new Date(s.debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" }),
-      `${chrono(p[0])} · ${p[1]} coups${s.dansFeuille ? "" : " · pas encore envoyée"}`);
+    const quand = new Date(s.debut).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
+    const li = ligne(quand, `${chrono(p[0])} · ${p[1]} coups${s.dansFeuille ? "" : " · pas encore envoyée"}`);
+    li.append(boutonSupprimer(s, quand));
+    return li;
   }) : [ligne("Aucune séance pour l'instant.", "")]));
+}
+/** Un premier appui demande confirmation, le second supprime. Sans réponse, le bouton revient à son état. */
+function boutonSupprimer(s, quand) {
+  const b = document.createElement("button");
+  const repos = () => { b.textContent = "Supprimer"; b.className = ""; b.ariaLabel = "Supprimer la séance du " + quand; };
+  let minuterie = 0;
+  repos();
+  b.onclick = async () => {
+    clearTimeout(minuterie);
+    if (!b.className) {
+      b.textContent = "Confirmer ?"; b.className = "danger"; b.ariaLabel = "Confirmer la suppression de la séance du " + quand;
+      minuterie = setTimeout(repos, 5000);
+      return;
+    }
+    b.disabled = true; b.textContent = "Suppression…";
+    $("etatHistorique").textContent = await supprimer(s.id);
+    lister();
+  };
+  return b;
+}
+/** Retire la séance de la feuille, de Santé Connect puis du téléphone. Si la feuille ne répond pas, rien n'est supprimé. */
+async function supprimer(id) {
+  await rattrapage; // un envoi en cours la remettrait
+  const s = seances.find(x => x.id === id);
+  if (!s) return "";
+  let reste = "";
+  if (s.dansFeuille) try { await feuille("supprimer", { id }); s.dansFeuille = false; } catch (e) {
+    if (e.message !== "action inconnue") return "Séance non supprimée : le Google Sheet est injoignable. Réessaie plus tard.";
+    reste = " Elle reste dans le Google Sheet : son script est ancien et ne sait pas supprimer.";
+  }
+  if (s.dansSante) try { await appeler("supprimerSante", JSON.stringify(resumer(s))); s.dansSante = false; } catch (e) {
+    reste += " Elle reste dans Santé Connect : " + e.message + ".";
+  }
+  seances.splice(seances.indexOf(s), 1);
+  ecrire("seances", seances);
+  return "Séance supprimée." + reste;
 }
 async function chercher() {
   $("etat").textContent = "Je lis la séance dans le Google Sheet…";
@@ -290,13 +332,11 @@ function rameur(nom, d) {
 
 /* ---------- Bips ---------- */
 let audio = null, bips = lire("bips", true), prochainBip = 0;
-/** Son carré et aigu : un petit haut-parleur rend mal les graves, et le rameur fait du bruit. */
-function bip(hauteur, duree = 0.13, retard = 0) {
+function bip(hauteur, duree = 0.12, retard = 0) {
   if (!audio || !bips) return;
   const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + retard;
-  o.type = "square"; o.frequency.value = hauteur;
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.95, t + 0.004);
-  g.gain.setValueAtTime(0.95, t + duree - 0.02); g.gain.linearRampToValueAtTime(0, t + duree);
+  o.frequency.value = hauteur;
+  g.gain.setValueAtTime(0.95, t); g.gain.exponentialRampToValueAtTime(0.001, t + duree);
   o.connect(g).connect(audio.destination); o.start(t); o.stop(t + duree);
 }
 const afficherSon = () => $("son").textContent = "Bips : " + (bips ? "oui" : "non");
@@ -304,26 +344,45 @@ const afficherSon = () => $("son").textContent = "Bips : " + (bips ? "oui" : "no
 /* ---------- Séance ---------- */
 let s = null, arret = false, pause = false, phase = 0, debutPhase = 0, ecoule = 0, dernierSon = -1;
 let precedent = null, recentes = [];
+let attente = null; // secondes avant le top, null tant que personne n'a ramé
 const phaseEnCours = () => s.phases[phase];
 function mesurer(m) {
   // Les compteurs repartent de zéro à chaque connexion : on additionne les écarts.
   const ecart = k => precedent ? (m[k] >= precedent[k] ? m[k] - precedent[k] : m[k]) : 0;
   const coup = ecart("coups");
-  const compte = !pause || !s.lancee;
-  if (compte) { s.t.coups += coup; s.t.metres += ecart("metres"); s.t.kcal += ecart("kcal"); }
+  if (s.lancee && !pause) { s.t.coups += coup; s.t.metres += ecart("metres"); s.t.kcal += ecart("kcal"); }
   if (coup) recentes = [...recentes, m.cadence].slice(-4);
   if (!m.cadence) recentes = [];
   s.t.cadence = recentes.length ? Math.round(recentes.reduce((a, b) => a + b, 0) / recentes.length) : 0;
-  if (coup && !s.lancee) { s.lancee = true; s.debut = new Date().toISOString(); }
+  // Le premier coup réveille la console et lance le décompte ; les coups ne comptent qu'à partir du top.
+  if (coup && !s.lancee) attente ??= 6;
   precedent = m;
 }
+const intervalle = p => 60000 / ((p.cadence_min + p.cadence_max) / 2);
+/** Le signal de départ d'une phase est aussi le premier temps de sa cadence. */
+function sonnerPhase() {
+  bip(990, 0.25); bip(1320, 0.4, 0.22);
+  const p = phaseEnCours();
+  prochainBip = p?.cadence_max ? performance.now() + intervalle(p) : 0;
+}
+function decompter(dt) {
+  if (attente === null) return;
+  attente -= dt;
+  const n = Math.ceil(attente);
+  if (n <= 3 && n > 0 && n !== dernierSon) { dernierSon = n; bip(660, 0.18); }
+  if (attente > 0) return;
+  s.lancee = true; s.debut = new Date().toISOString();
+  recentes = []; s.t.cadence = 0; dernierSon = -1;
+  sonnerPhase();
+}
 function avancer(dt) {
-  if (!s.lancee || pause) return;
+  if (pause) return;
+  if (!s.lancee) { decompter(dt); return; }
   ecoule += dt;
   const p = phaseEnCours();
   if (p) {
     const reste = Math.ceil(p.duree_s - (ecoule - debutPhase));
-    if (reste <= 3 && reste > 0 && reste !== dernierSon) { dernierSon = reste; bip(2000, 0.18); }
+    if (reste <= 3 && reste > 0 && reste !== dernierSon) { dernierSon = reste; bip(660, 0.18); }
     if (reste <= 0) changerPhase(debutPhase + p.duree_s);
   }
   const t = Math.floor(ecoule);
@@ -335,13 +394,13 @@ function avancer(dt) {
 function changerPhase(quand) {
   if (phase >= s.phases.length) return;
   phase++; debutPhase = quand; dernierSon = -1;
-  bip(2400, 0.2); bip(3200, 0.4, 0.22);
+  sonnerPhase();
   if (phase >= s.phases.length) arret = true;
 }
 function dessiner() {
   const p = phaseEnCours(), guidee = s.phases.length > 0;
   $("consigne").textContent = p ? [p.nom, p.consigne].filter(Boolean).join(" · ") : s.titre;
-  $("decompte").textContent = p ? chrono(Math.ceil(p.duree_s - (ecoule - debutPhase))) : chrono(Math.floor(ecoule));
+  $("decompte").textContent = !s.lancee && attente !== null ? (attente > 3 ? "Prêt" : Math.max(1, Math.ceil(attente))) : p ? chrono(Math.ceil(p.duree_s - (ecoule - debutPhase))) : chrono(Math.floor(ecoule));
   $("cible").textContent = p ? (p.cadence_max ? fourchette(p) + " coups / min" : "Repos") : "";
   const total = s.phases.reduce((a, x) => a + x.duree_s, 0);
   const resteTotal = p ? p.duree_s - (ecoule - debutPhase) + s.phases.slice(phase + 1).reduce((a, x) => a + x.duree_s, 0) : 0;
@@ -355,8 +414,9 @@ function dessiner() {
   const g = $("guide"), c = s.t.cadence;
   let texte = "", classe = "";
   if (s.coupee) [texte, classe] = ["Connexion perdue, je réessaie…", "hors"];
-  else if (!s.lancee) texte = "Rame pour lancer le chrono";
   else if (pause) texte = "En pause";
+  else if (!s.lancee) texte = attente === null ? "Donne un coup de rame pour lancer le décompte" : attente > 3 ? "Mets-toi en position de départ" : "Attends le top…";
+  else if (ecoule < 4 && !c) [texte, classe] = ["C'est parti !", "ok"];
   else if (!p) texte = "Séance libre";
   else if (!p.cadence_max) texte = "Récupère";
   else if (!c) [texte, classe] = ["Reprends les coups de rame", "hors"];
@@ -370,9 +430,9 @@ function metronome() {
   const p = phaseEnCours(), t = performance.now();
   if (!s.lancee || pause || !p?.cadence_max) { prochainBip = 0; return; }
   if (t >= prochainBip) {
-    bip(1600);
-    const intervalle = 60000 / ((p.cadence_min + p.cadence_max) / 2);
-    prochainBip = prochainBip && t - prochainBip < intervalle ? prochainBip + intervalle : t + intervalle;
+    bip(440);
+    const i = intervalle(p);
+    prochainBip = prochainBip && t - prochainBip < i ? prochainBip + i : t + i;
   }
 }
 function demarrer() {
@@ -384,7 +444,7 @@ function demarrer() {
 async function lancer() {
   s = { id: crypto.randomUUID(), debut: new Date().toISOString(), fin: null, titre: choisie.titre, ligne: choisie.ligne ?? null, phases: structuredClone(choisie.phases),
     points: [], dansFeuille: false, dansSante: false, t: { coups: 0, metres: 0, kcal: 0, cadence: 0 }, lancee: false, coupee: false };
-  arret = pause = false; phase = debutPhase = ecoule = prochainBip = 0; dernierSon = -1; precedent = null; recentes = [];
+  arret = pause = false; phase = debutPhase = ecoule = prochainBip = 0; dernierSon = -1; precedent = null; recentes = []; attente = null;
   Natif.ecranAllume(true);
   montrer("seance"); dessiner();
   let avant = performance.now();
@@ -432,7 +492,7 @@ $("essai").onclick = () => choisir(ESSAI);
 $("pause").onclick = () => { pause = !pause; };
 $("suivante").onclick = () => { if (s.lancee) changerPhase(ecoule); };
 $("fin").onclick = () => { arret = true; };
-$("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); bip(1600); };
+$("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); bip(440); };
 $("retour").onclick = () => { montrer("accueil"); chercher(); };
 $("installer").onclick = installerMaj;
 $("autoriser").onclick = () => Natif.autoriserSante();
