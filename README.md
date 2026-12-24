@@ -10,4 +10,5 @@ Appli Android pour le rameur Skandika Venn. Muse prépare la séance dans un Goo
 Le protocole Bluetooth de la console est décrit dans `Protocole.kt` et vérifié sur des trames réelles dans `ProtocoleTest.kt`.
 
 Pour que les mises à jour s'installent par-dessus l'ancienne version, la signature doit rester la même : elle vient des
-secrets `SIGNATURE_BASE64` et `SIGNATURE_MOT_DE_PASSE` du dépôt. Sans eux, chaque compilation a une signature différente.
+secrets `SIGNATURE_BASE64` et `SIGNATURE_MOT_DE_PASSE` du dépôt. Sans eux, une clé de test est gardée dans le cache
+GitHub, qui l'efface après 7 jours sans compilation : il faut alors désinstaller l'appli avant de la mettre à jour.

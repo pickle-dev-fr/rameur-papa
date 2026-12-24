@@ -19,6 +19,9 @@ jobs:
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.11.1" }
+      # Garde la même clé de test d'une compilation à l'autre, tant que les secrets ne sont pas définis.
+      - uses: actions/cache@v4
+        with: { path: ~/.android/debug.keystore, key: signature-test-v1 }
       - name: Signature
         env:
           SIGNATURE_BASE64: ${{ secrets.SIGNATURE_BASE64 }}

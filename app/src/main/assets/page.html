@@ -40,11 +40,17 @@ li span:last-child{color:var(--doux);text-align:right}
 #mesures span{font-size:14px;color:var(--doux)}
 #ensuite{font-weight:700;margin:0}
 @media (orientation:landscape) and (max-height:520px){
-  #decompte{font-size:38vh}
-  #cible{font-size:9vh}
-  #guide{font-size:20px;padding:6px 14px}
-  #seance{gap:4px}
-  #seance button{min-height:48px}
+  main{max-width:none;padding-top:8px;padding-bottom:8px}
+  #seance{gap:2px;min-height:calc(100dvh - 16px)}
+  #consigne{font-size:17px;min-height:0}
+  #decompte{font-size:28vh}
+  #cible{font-size:7vh;line-height:1.1}
+  #guide{font-size:18px;padding:3px 14px}
+  #mesures b{display:inline;font-size:22px;margin-right:4px}
+  #avance{display:none}
+  #ensuite{font-size:16px}
+  #seance .rang{flex-wrap:nowrap}
+  #seance button{min-height:46px;flex:1 1 0;padding:0 8px;font-size:16px}
 }
 input{width:100%;min-height:56px;padding:0 14px;border:1px solid var(--trait);border-radius:16px;font:16px system-ui,Roboto,sans-serif;background:var(--papier);color:var(--encre)}
 label{display:block;font-weight:700;margin-bottom:6px}
