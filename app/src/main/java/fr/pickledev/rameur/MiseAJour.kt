@@ -1,12 +1,11 @@
 package fr.pickledev.rameur
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageInstaller
-import android.os.Build
+import androidx.core.content.FileProvider
 import org.json.JSONObject
+import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -41,40 +40,30 @@ class MiseAJour(private val contexte: Context) {
         }
     }
 
-    /** Télécharge l'APK dans une session d'installation, puis Android demande confirmation. */
+    /**
+     * Télécharge l'APK, puis le confie à l'installateur d'Android. Il affiche « Ouvrir » à la fin, ce qu'une session
+     * PackageInstaller ne fait pas, et sa propre tâche survit à la fermeture de l'appli pendant la mise à jour.
+     */
     fun installer(adresse: String) {
         require(adresseValable(adresse)) { "adresse inattendue" }
-        val installeur = contexte.packageManager.packageInstaller
-        installeur.mySessions.forEach { runCatching { installeur.abandonSession(it.sessionId) } }
-        val reglages = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
-        reglages.setAppPackageName(contexte.packageName)
-        val numero = installeur.createSession(reglages)
+        val fichier = File(contexte.cacheDir, "maj/rameur.apk")
+        fichier.parentFile?.mkdirs()
         val c = URL(adresse).openConnection() as HttpURLConnection
         try {
             c.connectTimeout = 15_000
             c.readTimeout = 30_000
             check(c.responseCode == 200) { "erreur ${c.responseCode}" }
             val taille = c.contentLengthLong
-            installeur.openSession(numero).use { s ->
-                var recu = 0L
-                s.openWrite("rameur.apk", 0, taille).use { sortie ->
-                    recu = c.inputStream.use { it.copyTo(sortie) }
-                    s.fsync(sortie)
-                }
-                check(taille < 0 || recu == taille) { "téléchargement incomplet" }
-                val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-                val suite = PendingIntent.getBroadcast(
-                    contexte, numero, Intent(contexte, SuiteInstallation::class.java),
-                    PendingIntent.FLAG_UPDATE_CURRENT or mutable,
-                )
-                s.commit(suite.intentSender)
-            }
-        } catch (e: Exception) {
-            runCatching { installeur.abandonSession(numero) }
-            throw e
+            val recu = c.inputStream.use { entree -> fichier.outputStream().use { entree.copyTo(it) } }
+            check(taille < 0 || recu == taille) { "téléchargement incomplet" }
         } finally {
             c.disconnect()
         }
+        val lien = FileProvider.getUriForFile(contexte, "${contexte.packageName}.fichiers", fichier)
+        contexte.startActivity(
+            Intent(Intent.ACTION_VIEW).setDataAndType(lien, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
     }
 
     companion object {
@@ -83,24 +72,13 @@ class MiseAJour(private val contexte: Context) {
     }
 }
 
-/** Reçoit l'avancement de l'installation : demande de confirmation, ou échec à afficher. */
-class SuiteInstallation : BroadcastReceiver() {
-    @Suppress("DEPRECATION")
+/** Après une mise à jour, tente de rouvrir l'appli. Android 10 et plus le bloquent souvent : il reste « Ouvrir ». */
+class Relance : BroadcastReceiver() {
     override fun onReceive(contexte: Context, i: Intent) {
-        when (val statut = i.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                val confirmation = i.getParcelableExtra<Intent>(Intent.EXTRA_INTENT) ?: return
-                contexte.startActivity(confirmation.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            PackageInstaller.STATUS_SUCCESS -> Unit
-            PackageInstaller.STATUS_FAILURE_ABORTED -> auRetour?.invoke("annulée")
-            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                auRetour?.invoke("signature différente : désinstalle l'appli puis réinstalle-la")
-            else -> auRetour?.invoke(i.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "erreur $statut")
+        if (i.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        File(contexte.cacheDir, "maj").deleteRecursively()
+        runCatching {
+            contexte.startActivity(Intent(contexte, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-    }
-
-    companion object {
-        var auRetour: ((String) -> Unit)? = null
     }
 }

@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
         volumeControlStream = AudioManager.STREAM_MUSIC // les boutons du téléphone règlent les bips, pas la sonnerie
         sante = Sante(this)
         miseAJour = MiseAJour(this)
-        SuiteInstallation.auRetour = { dire("maj", JSONObject().put("message", it)) }
         rameur = Rameur(this) { nom, m ->
             dire(nom, m?.let {
                 JSONObject().put("coups", it.coups).put("metres", it.metres).put("kcal", it.kcal).put("cadence", it.cadence)
@@ -93,7 +92,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        SuiteInstallation.auRetour = null
         rameur.arreter()
         portee.cancel()
         page.destroy()

@@ -174,8 +174,7 @@ function natif(nom, d) {
     $("autoriser").hidden = d.etat !== "a-autoriser";
     santeOk = d.etat === "ok";
     if (santeOk) rattraper();
-  } else if (nom === "maj") finMaj(d.message);
-  else rameur(nom, d);
+  } else rameur(nom, d);
 }
 let santeOk = false;
 
@@ -193,11 +192,11 @@ async function chercherMaj() {
 async function installerMaj() {
   $("installer").disabled = $("go").disabled = true;
   $("etatMaj").textContent = "Téléchargement…";
-  try { await appeler("installerMaj", nouvelle.adresse); $("etatMaj").textContent = "Android va te demander de confirmer."; }
+  try { await appeler("installerMaj", nouvelle.adresse); $("etatMaj").textContent = "Confirme dans la fenêtre d'Android, puis appuie sur Ouvrir à la fin."; }
   catch (e) { finMaj(e.message); }
   $("installer").disabled = $("go").disabled = false;
 }
-function finMaj(message) { $("etatMaj").textContent = message === "annulée" ? "Installation annulée." : "Installation impossible : " + message + "."; }
+function finMaj(message) { $("etatMaj").textContent = "Installation impossible : " + message + "."; }
 
 /* ---------- Google Sheet ---------- */
 async function feuille(action, plus) {
