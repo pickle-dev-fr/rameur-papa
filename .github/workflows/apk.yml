@@ -30,6 +30,9 @@ jobs:
           if [ -n "$SIGNATURE_BASE64" ]; then
             F="$RUNNER_TEMP/rameur.jks"
             echo "$SIGNATURE_BASE64" | base64 -d > "$F"
+          elif [ "$GITHUB_REF_NAME" = main ]; then
+            echo "Une version publiée doit être signée avec les secrets SIGNATURE_BASE64 et SIGNATURE_MOT_DE_PASSE."
+            exit 1
           else
             F="$PWD/signature-test/rameur.jks"
             MOT_DE_PASSE=rameur-test
@@ -49,4 +52,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp app/build/outputs/apk/release/app-release.apk rameur.apk
-          gh release create "v1.${{ github.run_number }}" rameur.apk --target "${{ github.sha }}" --title "Rameur 1.${{ github.run_number }}" --notes "Compilé depuis ${{ github.sha }}"
+          gh release create "v1.${{ github.run_number }}" rameur.apk ${{ github.ref_name != 'main' && '--prerelease' || '' }} --target "${{ github.sha }}" --title "Rameur 1.${{ github.run_number }}" --notes "Compilé depuis ${{ github.sha }}"

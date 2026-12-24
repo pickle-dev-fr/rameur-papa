@@ -32,6 +32,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var page: WebView
     private lateinit var rameur: Rameur
     private lateinit var sante: Sante
+    private lateinit var miseAJour: MiseAJour
     private val portee = MainScope()
 
     private val droitsBluetooth = if (Build.VERSION.SDK_INT >= 31)
@@ -49,6 +50,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         sante = Sante(this)
+        miseAJour = MiseAJour(this)
+        SuiteInstallation.auRetour = { dire("maj", JSONObject().put("message", it)) }
         rameur = Rameur(this) { nom, m ->
             dire(nom, m?.let {
                 JSONObject().put("coups", it.coups).put("metres", it.metres).put("kcal", it.kcal).put("cadence", it.cadence)
@@ -88,6 +91,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        SuiteInstallation.auRetour = null
         rameur.arreter()
         portee.cancel()
         page.destroy()
@@ -154,6 +158,18 @@ class MainActivity : ComponentActivity() {
         fun ecranAllume(oui: Boolean) = runOnUiThread {
             if (oui) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+
+        @JavascriptInterface
+        fun version() = "1.${miseAJour.version}"
+
+        @JavascriptInterface
+        fun chercherMaj(numero: String) = repondre(numero) { withContext(Dispatchers.IO) { miseAJour.chercher().toString() } }
+
+        @JavascriptInterface
+        fun installerMaj(numero: String, adresse: String) = repondre(numero) {
+            withContext(Dispatchers.IO) { miseAJour.installer(adresse) }
+            "{}"
         }
 
         @JavascriptInterface

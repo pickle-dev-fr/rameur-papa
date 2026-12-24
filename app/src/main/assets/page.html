@@ -61,6 +61,11 @@ label{display:block;font-weight:700;margin-bottom:6px}
 <section id="accueil">
   <h1>Rameur</h1>
   <p class="info" id="etat" role="status">Rame un peu pour réveiller la console.</p>
+  <div class="carte" id="maj" hidden>
+    <strong id="titreMaj"></strong>
+    <p class="info" id="etatMaj" role="status">Tes séances et tes réglages sont conservés.</p>
+    <div class="rang"><button class="fort" id="installer">Installer la mise à jour</button></div>
+  </div>
   <div class="carte" id="prevue">
     <strong id="titre">Séance libre</strong>
     <ol id="phases"></ol>
@@ -86,6 +91,7 @@ label{display:block;font-weight:700;margin-bottom:6px}
     <p class="info" id="etatSante" role="status"></p>
     <div class="rang"><button id="autoriser">Autoriser Santé Connect</button></div>
   </div>
+  <p class="info" id="version"></p>
 </section>
 
 <section id="seance" hidden>
@@ -153,9 +159,30 @@ function natif(nom, d) {
     $("autoriser").hidden = d.etat !== "a-autoriser";
     santeOk = d.etat === "ok";
     if (santeOk) rattraper();
-  } else rameur(nom, d);
+  } else if (nom === "maj") finMaj(d.message);
+  else rameur(nom, d);
 }
 let santeOk = false;
+
+/* ---------- Mise à jour, vérifiée à chaque ouverture ---------- */
+let nouvelle = null;
+async function chercherMaj() {
+  try {
+    const m = JSON.parse(await appeler("chercherMaj"));
+    if (!m.adresse) return;
+    nouvelle = m;
+    $("titreMaj").textContent = `Nouvelle version ${m.version} disponible`;
+    $("maj").hidden = false;
+  } catch (e) { /* hors ligne : on réessaiera à la prochaine ouverture */ }
+}
+async function installerMaj() {
+  $("installer").disabled = $("go").disabled = true;
+  $("etatMaj").textContent = "Téléchargement…";
+  try { await appeler("installerMaj", nouvelle.adresse); $("etatMaj").textContent = "Android va te demander de confirmer."; }
+  catch (e) { finMaj(e.message); }
+  $("installer").disabled = $("go").disabled = false;
+}
+function finMaj(message) { $("etatMaj").textContent = message === "annulée" ? "Installation annulée." : "Installation impossible : " + message + "."; }
 
 /* ---------- Google Sheet ---------- */
 async function feuille(action, plus) {
@@ -405,6 +432,7 @@ $("suivante").onclick = () => { if (s.lancee) changerPhase(ecoule); };
 $("fin").onclick = () => { arret = true; };
 $("son").onclick = () => { bips = !bips; ecrire("bips", bips); afficherSon(); };
 $("retour").onclick = () => { montrer("accueil"); chercher(); };
+$("installer").onclick = installerMaj;
 $("autoriser").onclick = () => Natif.autoriserSante();
 $("relier").onclick = async () => {
   const code = $("code").value.trim();
@@ -421,7 +449,9 @@ $("relier").onclick = async () => {
 for (const x of seances) if (!x.fin) x.fin = new Date(Date.parse(x.debut) + 1000 * (x.points.at(-1)?.[0] ?? 1)).toISOString();
 $("etatCode").textContent = lire("liaison", "") ? "Déjà relié. Colle un nouveau code pour changer." : "Pas encore relié.";
 afficherSon(); choisir(LIBRE); lister();
+$("version").textContent = "Version " + Natif.version();
 Natif.etatSante();
+chercherMaj();
 chercher().then(ok => ok && rattraper());
 </script>
 </body>
