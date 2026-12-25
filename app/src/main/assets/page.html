@@ -192,7 +192,7 @@ async function chercherMaj() {
 async function installerMaj() {
   $("installer").disabled = $("go").disabled = true;
   $("etatMaj").textContent = "Téléchargement…";
-  try { await appeler("installerMaj", nouvelle.adresse); $("etatMaj").textContent = "Confirme dans la fenêtre d'Android, puis appuie sur Ouvrir à la fin."; }
+  try { await appeler("installerMaj", nouvelle.adresse); $("etatMaj").textContent = "Confirme dans la fenêtre d'Android. À la fin, appuie sur Ouvrir."; }
   catch (e) { finMaj(e.message); }
   $("installer").disabled = $("go").disabled = false;
 }
